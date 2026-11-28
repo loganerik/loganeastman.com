@@ -1,21 +1,20 @@
 ---
 import Section from '../../layouts/Section.astro';
 import { index, type Rec } from '../../lib/content';
-import ReviewCard from '../../components/section/ReviewCard.astro';
+import Wall from '../../components/wall/Wall.astro';
+import { reviewTile } from '../../lib/wall/candidates';
 import OwnerOnly from '../../components/private/OwnerOnly.astro';
 import PrivateShelf from '../../components/private/PrivateShelf';
 import type { Review, Item } from '@lem/vault-core';
 const idx = await index();
 const reviews = idx.ofType<Review>('review').sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
-const rows = reviews.map((rv) => ({ rv, item: idx.resolve(rv.data.item) as Rec<Item> | undefined }));
+const tiles = reviews.map((rv) => reviewTile(idx, rv as Rec<Review>)).filter((t) => !!t);
 ---
 <Section quiet title="Reviews" count={reviews.length} description="What I thought, after." feeds={[{ title: 'Reviews', href: '/reviews/rss.xml' }]} action={{ label: 'New review', compose: 'review' }}>
-  {rows.length === 0 && <p class="muted">No reviews yet.</p>}
+  {tiles.length === 0 && <p class="muted">No reviews yet.</p>}
   <OwnerOnly><PrivateShelf client:only="preact" type="review" /></OwnerOnly>
-  <ul class="reviews" data-shelf-static>
-    {rows.map(({ rv, item }, i) => <li><ReviewCard review={rv} item={item} scale={idx.config.site.rating_scale} flip={i % 2 === 1} /></li>)}
-  </ul>
+  <div class="reviews" data-shelf-static>{tiles.length > 0 && <Wall tiles={tiles} pets={false} fixed label="Reviews" />}</div>
 </Section>
 <style>
-  .reviews { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: grid; gap: clamp(3rem, 8vw, 5rem); }
+  .reviews { margin-top: var(--space-5); }
 </style>

@@ -50,12 +50,13 @@ if (grid) {
 
   // 3. deal: from whichever bucket has the most left, preferring one whose family and list differ from the last two
   const cols = Number(getComputedStyle(grid).getPropertyValue('--cols')) || 2;
-  const dealt: HTMLElement[] = [];
+  const fixed = grid.dataset.fixed !== undefined; // a section's own wall keeps its order (newest first)
+  const dealt: HTMLElement[] = fixed ? [...tiles] : [];
   const famOf: string[] = [];
   const keyOf: string[] = [];
   const kindOf: string[] = [];
   const total = tiles.length;
-  while (dealt.length < total) {
+  while (!fixed && dealt.length < total) {
     const live = [...buckets.values()].filter((b) => b.items.length);
     const prevF = famOf[famOf.length - 1], prevK = keyOf[keyOf.length - 1], aboveF = famOf[famOf.length - cols], prevKind = kindOf[kindOf.length - 1];
     // two lists never sit together, whatever their shapes; otherwise prefer a different family, list and column-mate

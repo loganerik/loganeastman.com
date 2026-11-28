@@ -61,6 +61,14 @@ function bandFor(kind: TileKind, r: VaultRecord): WallTile['band'] {
   return 'cover';
 }
 
+/** A review as a wall tile (also the Reviews page, which is a wall of only these). */
+export function reviewTile(idx: VaultIndex, rv: Rec<Review>): WallTile | undefined {
+  const item = idx.resolve(rv.data.item) as Rec<Item> | undefined;
+  if (!item?.public) return undefined;
+  const stars = [starText(rv.data.rating, idx.config.site.rating_scale), (rv.data as { liked?: boolean }).liked ? '♥' : ''].filter(Boolean).join(' ');
+  return { id: rv.data.id, kind: 'review', href: urlFor(rv, idx), title: item.data.title, caption: `Review · ${fmtDate(rv.data.date, { month: 'short', day: 'numeric' })}`, record: item, shape: 'ticket', stars, added: stampOf(rv.data.created, rv.data.date), score: 1.2 * recency(rv.data.date), span: { c: 1, r: 1 }, band: 'cover' };
+}
+
 export function wallCandidates(idx: VaultIndex): WallTile[] {
   const tiles: WallTile[] = [];
   const quotas = identity.wall.quotas;
@@ -113,16 +121,8 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
       push({ id: e.entry.data.id, kind: isGift ? 'gift' : 'pick', href: urlFor(e.item, idx), title: e.item.data.title, caption: isGift ? 'Gift idea' : `from ${l.data.title}`, record: e.item, added: stampOf((e.entry.data as { created?: string }).created, e.entry.data.added, e.entry.data.finished), listId: l.data.id, score: 0.8 * (0.5 + 0.5 * recency(e.entry.data.added)) });
     }
   }
-  // reviews: a ticket stub with the stars and the opening words, the subject's picture pinned beside it
-  for (const rv of idx.ofType<Review>('review')) {
-    const item = idx.resolve(rv.data.item) as Rec<Item> | undefined;
-    if (!item?.public) continue;
-    const stars = [starText(rv.data.rating, idx.config.site.rating_scale), (rv.data as { liked?: boolean }).liked ? '♥' : ''].filter(Boolean).join(' ');
-    const first = rv.body.split(/\n\s*\n/).map((x) => x.replace(/[#>*_`\[\]!]/g, '').replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
-    const words = first.split(' ');
-    const text = words.length > 24 ? words.slice(0, 24).join(' ').replace(/[,;:]$/, '') + '…' : first;
-    push({ id: rv.data.id, kind: 'review', href: urlFor(rv, idx), title: item.data.title, caption: `Review · ${fmtDate(rv.data.date, { month: 'short', day: 'numeric' })}`, record: item, shape: 'ticket', stars, text, added: stampOf(rv.data.created, rv.data.date), score: 1.2 * recency(rv.data.date) });
-  }
+  // reviews: the cover with a ticket of stars pinned across it
+  for (const rv of idx.ofType<Review>('review')) { const t = reviewTile(idx, rv); if (t) tiles.push(t); }
 
   // quotas, then global order by score; the two best photos become heroes
   const byKind = new Map<TileKind, WallTile[]>();

@@ -4,18 +4,18 @@ import type { WallTile } from '../../lib/wall/candidates';
 import WallTile from './WallTile.astro';
 import Pet from '../art/Pet.astro';
 import identity from '@theme/identity';
-interface Props { tiles: WallTile[] }
-const { tiles } = Astro.props;
+interface Props { tiles: WallTile[]; pets?: boolean; fixed?: boolean; label?: string }
+const { tiles, pets = true, fixed = false, label = 'Recent things' } = Astro.props;
 // reserve roughly what a visit will show: everything that is not a list pick, about four picks per list, and a pet
 // for every couple of tiles (the client hides the rest of the baked picks)
 const perList = new Map<string, number>();
 for (const t of tiles) if (t.listId) perList.set(t.listId, (perList.get(t.listId) ?? 0) + 1);
 const shown = tiles.filter((t) => !t.listId).reduce((s, t) => s + t.span.c * t.span.r, 0) + [...perList.values()].reduce((s, n) => s + Math.min(n, 4), 0);
-const units = Math.round(shown * (1 + 1 / identity.wall.petRatio));
+const units = Math.round(shown * (pets ? 1 + 1 / identity.wall.petRatio : 1));
 ---
-<ul class="wall" data-wall data-perturbation={identity.wall.perturbation} data-picks-min={identity.wall.picksPerList[0]} data-picks-max={identity.wall.picksPerList[1]} data-pet-ratio={identity.wall.petRatio} style={`--units:${units}`} aria-label="Recent things">
+<ul class="wall" data-wall data-perturbation={identity.wall.perturbation} data-picks-min={identity.wall.picksPerList[0]} data-picks-max={identity.wall.picksPerList[1]} data-pet-ratio={identity.wall.petRatio} style={`--units:${units}`} aria-label={label} data-fixed={fixed ? '' : undefined}>
   {tiles.map((t) => <WallTile tile={t} />)}
-  {identity.placements.wall.map((p, i) => (
+  {pets && identity.placements.wall.map((p, i) => (
     <li class="wall__pet" data-pet-after={p.after} data-side={p.side} data-first={i === 0 ? '' : undefined} aria-hidden="true" style={`--angle:${(i % 2 ? -1 : 1) * (1 + (i % 3))}deg`}><Pet who={p.who} size="l" flip={p.side === 'left'} /></li>
   ))}
 </ul>
