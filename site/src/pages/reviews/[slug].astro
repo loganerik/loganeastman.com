@@ -1,6 +1,6 @@
 ---
 // A review, laid out to be read: the cover beside the essentials (title, stars, credit, date, what it is about),
-// a quiet "Read the review" that leads down, an ornamental rule, then the review itself opening on a drop cap.
+// a quiet "Read the review" that leads down, an ornamental rule, then the review itself.
 // Sharing waits at the end, beside the way back.
 import Base from '../../layouts/Base.astro';
 import '../../styles/prose.css';
@@ -98,7 +98,6 @@ const share = { url: Astro.url.pathname, title, image: `/og/reviews/${slugOf(rv)
   .rv__body { max-width: var(--measure); margin-inline: auto; scroll-margin-top: var(--space-4); }
   .rv__spoilers { color: var(--pink-ink); margin-bottom: var(--space-3); }
   .rv__prose { max-width: none; }
-  .rv__prose > :global(p:first-child)::first-letter { float: left; font-family: var(--font-display); font-size: 3.7em; line-height: 0.82; padding: 0.06em 0.12em 0 0; color: var(--green); }
   /* a closing line set entirely in emphasis reads as a pull quote: centred, larger, under a hairline */
   .rv__prose > :global(p:last-child:has(> strong:only-child, > em:only-child)) { text-align: center; font-family: var(--font-display); font-size: var(--step-2); line-height: 1.3; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--rule); text-wrap: balance; }
   .rv__prose > :global(p:last-child:has(> strong:only-child, > em:only-child) strong) { font-weight: 400; }
