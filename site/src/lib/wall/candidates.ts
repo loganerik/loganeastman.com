@@ -51,7 +51,6 @@ function stampOf(...ds: Array<unknown>): number {
 function spanFor(kind: TileKind, r: VaultRecord, words = 0, hero = false): WallTile['span'] {
   if (hero) return { c: 2, r: 2 };
   if (kind === 'queue') return { c: 1, r: 1 };
-  if (kind === 'review') return { c: 2, r: 1 };
   if (kind === 'thought') return words <= 10 ? { c: 1, r: 1 } : { c: 2, r: 1 };
   if (kind === 'piece' && !(r.data as { artwork?: unknown }).artwork) return { c: 1, r: 1 };
   return { c: 1, r: 1 };

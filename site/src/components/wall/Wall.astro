@@ -82,21 +82,20 @@ const units = Math.round(shown * (1 + 1 / identity.wall.petRatio));
   .tile__cap { position: absolute; left: 50%; bottom: 0.2rem; transform: translate(-50%, 0); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 0.65rem; color: var(--fg-muted); opacity: 0; transition: opacity var(--motion-fast); pointer-events: none; }
   .tile__link:hover .tile__cap, .tile__link:focus-visible .tile__cap { opacity: 1; }
   @media (hover: none) { .tile__cap { opacity: 1; position: static; transform: none; white-space: normal; text-align: center; margin-top: 0.3rem; } .tile__link { grid-template-rows: minmax(0, 1fr) auto; } .tile .clip:has(> img) { width: min(84cqw, calc(72cqh * var(--ar, 1))); } }
-  /* a review: a small pink ticket stub (notched ends, perforation) with the poster pinned over its left end */
-  .tile .tile__review { position: relative; display: block; width: 78%; height: auto; aspect-ratio: 2.4; max-height: 62%; margin: auto; }
-  .tile__review-art { position: absolute; z-index: 2; left: -6%; top: 50%; width: 27%; transform: translateY(-50%) rotate(-4deg); }
+  /* a review, one cell like everything else: the poster pinned upright, a pink ticket stub tucked across its foot */
+  .tile .tile__review { position: relative; display: block; width: 88%; height: auto; aspect-ratio: 1; margin: auto; }
+  .tile__review-art { position: absolute; z-index: 2; top: 0; left: 50%; width: 48%; transform: translateX(-62%) rotate(-4deg); }
   .tile .tile__review-art .clip:has(> img) { width: 100%; height: auto; margin: 0; }
   .tile__review-art .clip > img { filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.25)); }
-  .tile__ticket { --notch: 0.6rem; position: absolute; inset: 0; display: grid; align-content: center; gap: 0.2rem; overflow: hidden; padding: 0.6rem 2.2rem 0.6rem 27%; background: var(--pink); color: var(--ink); text-align: left;
+  .tile .tile__review--noart .tile__ticket { top: 30%; }
+  .tile__ticket { --notch: 0.5rem; position: absolute; left: 0; right: 0; bottom: 0; top: 64%; display: grid; align-content: end; gap: 0.15rem; overflow: hidden; padding: 0 1.6rem 0.5rem 1.1rem; background: var(--pink); color: var(--ink); text-align: left; transform: rotate(2deg);
     -webkit-mask: radial-gradient(circle at 0 50%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
     mask: radial-gradient(circle at 0 50%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
-  .tile__ticket::after { content: ''; position: absolute; top: 0.45rem; bottom: 0.45rem; right: 1.4rem; border-right: 2px dotted color-mix(in oklab, var(--pink-ink) 55%, transparent); }
-  .tile__review--noart .tile__ticket { padding-left: 1.4rem; }
-  .tile__ticket-kicker { font-size: 0.55rem; text-transform: uppercase; color: var(--pink-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile__ticket-title { font-family: var(--font-display); font-size: clamp(0.95rem, 3.2cqw, 1.3rem); line-height: 1.05; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .tile__ticket-stars { font-family: var(--font-display); color: var(--green); font-size: clamp(0.85rem, 2.6cqw, 1.05rem); letter-spacing: 0.05em; line-height: 1; }
-  .tile__ticket-more { font-family: var(--font-display); font-style: italic; font-size: 0.75rem; color: var(--pink-ink); white-space: nowrap; }
-  .tile__link:hover .tile__ticket-more { text-decoration: underline; }
+  .tile__ticket::after { content: ''; position: absolute; top: 0.4rem; bottom: 0.4rem; right: 1rem; border-right: 2px dotted color-mix(in oklab, var(--pink-ink) 55%, transparent); }
+  .tile__ticket-kicker { display: none; }
+  .tile__ticket-title { font-family: var(--font-display); font-size: clamp(0.85rem, 7.5cqw, 1.15rem); line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile__ticket-stars { font-family: var(--font-display); color: var(--green); font-size: clamp(0.8rem, 6.5cqw, 1rem); letter-spacing: 0.05em; line-height: 1; }
+  .tile__ticket-more { display: none; }
   .wall__pet { grid-column: span 1; grid-row: span 1; display: grid; place-items: center; transform: translate(var(--dx, 0%), var(--dy, 0%)) rotate(var(--angle, 0deg)); }
   .wall__pet .pet img { height: auto; width: 85%; max-height: 100%; object-fit: contain; }
   .wall__pet[data-side='right'] { justify-self: end; }
