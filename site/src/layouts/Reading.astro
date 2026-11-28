@@ -3,14 +3,14 @@
 import Base from './Base.astro';
 import '../styles/prose.css';
 import '../styles/editor.css';
-interface Props { title: string; description?: string; image?: string; kicker?: string; meta?: string[]; noindex?: boolean; wide?: boolean; feeds?: Array<{ title: string; href: string }>; minimal?: boolean; share?: { url: string; title: string; image: string }; stars?: { rating?: number | null; scale?: number; liked?: boolean }; cue?: string; side?: boolean }
-const { title, description, image, kicker, meta = [], noindex, wide = false, feeds, minimal = false, share, stars, cue, side = false } = Astro.props;
+interface Props { title: string; description?: string; image?: string; kicker?: string; meta?: string[]; noindex?: boolean; wide?: boolean; feeds?: Array<{ title: string; href: string }>; minimal?: boolean; share?: { url: string; title: string; image: string }; stars?: { rating?: number | null; scale?: number; liked?: boolean }; cue?: string }
+const { title, description, image, kicker, meta = [], noindex, wide = false, feeds, minimal = false, share, stars, cue } = Astro.props;
 import Stars from '../components/art/Stars.astro';
 import ShareBar from '../components/site/ShareBar.astro';
 ---
 <Base title={title} description={description} image={image} type="article" noindex={noindex} feeds={feeds} minimal={minimal}>
   <article class={`reading wrap ${wide ? 'reading--wide' : ''}`}>
-    <header class:list={["reading__head", { "reading__head--side": side }]}>
+    <header class="reading__head">
       <slot name="art" />
       <div class="reading__titles">
         <div data-article>
@@ -19,7 +19,6 @@ import ShareBar from '../components/site/ShareBar.astro';
           {stars && <p class="reading__stars"><Stars {...stars} size="l" /></p>}
           {meta.length > 0 && <p class="mono muted reading__meta">{meta.map((m, i) => <><span>{m}</span>{i < meta.length - 1 && <span class="sep"> · </span>}</>)}</p>}
           {share && <ShareBar {...share} compact />}
-          {cue && <a class="reading__cue" href="#read" data-cue>{cue} <span class="reading__cue-arrow" aria-hidden="true">↓</span></a>}
         </div>
         <slot name="controls" />
       </div>
@@ -29,11 +28,16 @@ import ShareBar from '../components/site/ShareBar.astro';
     </div>
     <div data-article class="reading__after"><slot name="after" /></div>
   </article>
+  {cue && <a class="reading__cue" href="#read" data-cue aria-label={cue}><span class="reading__cue-arrow" aria-hidden="true">↓</span></a>}
   {cue && <script>
-    document.querySelector('[data-cue]')?.addEventListener('click', (e) => {
-      const body = document.getElementById('read'); if (!body) return;
-      e.preventDefault(); body.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    });
+    // a round arrow on the right that says "there's more below": gone once the reader starts scrolling
+    const cue = document.querySelector('[data-cue]');
+    const body = document.getElementById('read');
+    if (cue && body) {
+      const update = () => cue.classList.toggle('is-gone', scrollY > 40 || body.getBoundingClientRect().top < innerHeight * 0.75);
+      update(); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update);
+      cue.addEventListener('click', (e) => { e.preventDefault(); body.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
+    }
   </script>}
 </Base>
 <style>
@@ -48,21 +52,15 @@ import ShareBar from '../components/site/ShareBar.astro';
   .reading__meta { margin-top: var(--space-3); }
   .reading__stars { margin: var(--space-3) 0 0; }
   .reading__body { margin-inline: auto; scroll-margin-top: var(--space-5); }
-  .reading__cue { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: var(--space-4); color: var(--green); text-decoration: none; font-family: var(--font-display); font-style: italic; font-size: var(--step-1); }
-  .reading__cue:hover { text-decoration: underline; }
+  .reading__cue { position: fixed; right: max(1.25rem, env(safe-area-inset-right)); bottom: max(1.25rem, env(safe-area-inset-bottom)); z-index: 30; display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 50%; background: var(--ink); color: var(--on-dark); text-decoration: none; font-family: var(--font-display); font-size: 1.5rem; line-height: 1; box-shadow: 0 4px 14px rgb(0 0 0 / 0.2); transition: opacity 240ms var(--ease-lift), transform 240ms var(--ease-lift); }
+  .reading__cue:hover { background: var(--green); }
+  .reading__cue:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+  .reading__cue.is-gone { opacity: 0; pointer-events: none; transform: translateY(0.8rem); }
+  :global(body:has(.fab)) .reading__cue { bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 4.2rem); }
   .reading__cue-arrow { display: inline-block; animation: cue-bob 1.6s ease-in-out infinite; }
   @keyframes cue-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
   .reading__after { margin-top: var(--space-6); }
-  /* side by side (reviews): the picture on the left, title, stars, date and share beside it, so the words start on the first screen */
-  .reading__head--side { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); align-items: center; column-gap: var(--space-5); text-align: left; }
-  .reading__head--side .reading__titles { justify-items: start; }
-  .reading__head--side .reading__title { font-size: var(--step-3); }
-  .reading__head--side .reading__kicker { margin-bottom: var(--space-1); }
-  .reading__head--side .reading__stars, .reading__head--side .reading__meta { margin-top: var(--space-2); }
-  .reading__head--side :global(.sharebar) { justify-content: flex-start; margin: var(--space-3) 0 0; }
-  .reading__head--side .reading__cue { margin-top: var(--space-3); font-size: var(--step-0); }
-  @media (max-width: 599px) { .reading__head--side { grid-template-columns: 34% minmax(0, 1fr); column-gap: var(--space-4); } .reading__head--side .reading__title { font-size: var(--step-2); } }
   @media (max-width: 599px) { .reading { padding-top: var(--space-3); } .reading__head { gap: var(--space-3); } }
-  @media (prefers-reduced-motion: reduce) { .reading__cue-arrow { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .reading__cue-arrow { animation: none; } .reading__cue { transition: none; } }
   .reading :global([data-article]) + :global([data-article]) { max-width: var(--measure); margin-inline: auto; }
 </style>

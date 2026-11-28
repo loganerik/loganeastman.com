@@ -21,7 +21,7 @@ const title = reviewTitle(idx, rv);
 const spoilers = !!(rv.data as { spoilers?: boolean }).spoilers;
 const synopsis = item?.public ? (item.data as { synopsis?: string }).synopsis : undefined;
 ---
-<Reading title={title} description={spoilers ? `Contains spoilers.${synopsis ? " " + synopsis : ""}` : r.excerpt} kicker="Review" meta={[fmtDate(rv.data.date)]} minimal image={`/og/reviews/${slugOf(rv)}.png`} share={{ url: Astro.url.pathname, title, image: `/og/reviews/${slugOf(rv)}-instagram.png` }} cue="Read the review" side={!!item?.public} stars={{ rating: rv.data.rating, scale: idx.config.site.rating_scale, liked: (rv.data as { liked?: boolean }).liked }}>
+<Reading title={title} description={spoilers ? `Contains spoilers.${synopsis ? " " + synopsis : ""}` : r.excerpt} kicker="Review" meta={[fmtDate(rv.data.date)]} minimal image={`/og/reviews/${slugOf(rv)}.png`} share={{ url: Astro.url.pathname, title, image: `/og/reviews/${slugOf(rv)}-instagram.png` }} cue="Read the review" stars={{ rating: rv.data.rating, scale: idx.config.site.rating_scale, liked: (rv.data as { liked?: boolean }).liked }}>
   <Fragment slot="art">{item?.public && <span class="subject"><Clip record={item} context="list" /></span>}</Fragment>
   <OwnerOnly slot="controls"><InlineEdit client:only="preact" recordId={rv.data.id} title={title} type="review" /></OwnerOnly>
   {spoilers && <p class="spoilers mono" role="note">Contains spoilers</p>}
@@ -30,8 +30,8 @@ const synopsis = item?.public ? (item.data as { synopsis?: string }).synopsis : 
   <Fragment slot="after"><BackLink href="/reviews/" label="Reviews" /></Fragment>
 </Reading>
 <style>
-  .subject { display: block; width: 100%; }
-  .spoilers { display: block; width: fit-content; margin: 0 0 var(--space-4); padding: 0.35rem 0.9rem; border: 1px solid var(--pink-ink); color: var(--pink-ink); background: var(--pink); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .subject { display: block; width: min(180px, 48vw); justify-self: center; margin-inline: auto; }
+  .spoilers { display: block; width: fit-content; margin: 0 auto var(--space-4); padding: 0.35rem 0.9rem; border: 1px solid var(--pink-ink); color: var(--pink-ink); background: var(--pink); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; }
   .about { margin: 0 0 var(--space-5); padding-bottom: var(--space-4); border-bottom: 1px dashed var(--rule); }
   .about__label { text-transform: uppercase; font-size: 0.7rem; margin: 0 0 var(--space-1); }
   .about__text { font-style: italic; color: var(--fg-muted); margin: 0; }
