@@ -22,7 +22,7 @@ if (grid) {
   for (const t of all) if (t.dataset.list) byList.set(t.dataset.list, [...(byList.get(t.dataset.list) ?? []), t]);
   for (const [, picks] of byList) {
     const keep = Math.min(picks.length, min + Math.floor(rng() * (max - min + 1)));
-    picks.map((el) => ({ el, k: rng() })).sort((a, b) => a.k - b.k).forEach(({ el }, i) => { el.hidden = i >= keep; });
+    picks.map((el) => ({ el, k: el.dataset.newest !== undefined ? -1 : rng() })).sort((a, b) => a.k - b.k).forEach(({ el }, i) => { el.hidden = i >= keep; });
   }
   const tiles = all.filter((t) => !t.hidden);
 
@@ -98,6 +98,17 @@ if (grid) {
   for (let i = 1; i < seq.length; i++) {
     if (seq[i]!.dataset.petAfter === undefined || seq[i - 1]!.dataset.petAfter === undefined) continue;
     for (let j = i + 1; j < seq.length; j++) if (seq[j]!.dataset.petAfter === undefined) { [seq[i], seq[j]] = [seq[j]!, seq[i]!]; break; }
+  }
+  // the newest thing on the site always lands somewhere in the first row
+  const newest = seq.find((el) => el.dataset.newest !== undefined);
+  if (newest) {
+    const spanOf = (el: HTMLElement) => (el.dataset.petAfter !== undefined ? 1 : Math.min(cols, Number(el.style.getPropertyValue('--c')) || 1));
+    seq.splice(seq.indexOf(newest), 1);
+    const room = Math.max(0, cols - spanOf(newest));
+    const want = Math.floor(rng() * (room + 1)); // how many columns sit before it
+    let at = 0, used = 0;
+    while (at < seq.length && used + spanOf(seq[at]!) <= want) { used += spanOf(seq[at]!); at++; }
+    seq.splice(at, 0, newest);
   }
   const frag = document.createDocumentFragment();
   for (const el of seq) frag.appendChild(el);

@@ -8,12 +8,24 @@ interface Props { tile: WallTile }
 const { tile: t } = Astro.props;
 const pl = placementFor(t.id, t.band, 0);
 const textSize = t.kind === 'thought' ? ((t.words ?? 0) <= 6 ? 'xs' : (t.words ?? 0) <= 14 ? 's' : 'm') : undefined;
-const textOnly = t.kind === 'thought' || t.kind === 'queue' || (t.kind === 'piece' && !(t.record.data as { artwork?: unknown }).artwork) || t.kind === 'review';
+const textOnly = t.kind === 'thought' || t.kind === 'queue' || (t.kind === 'piece' && !(t.record.data as { artwork?: unknown }).artwork);
+const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip?: string; thumb?: string; full?: string } }).artwork?.thumb || (t.record.data as { artwork?: { clip?: string } }).artwork?.clip);
 ---
-<li class={`tile tile--${t.kind} ${t.shape ? 'tile--' + t.shape : ''}`} data-tile={t.id} data-band={t.band} data-list={t.listId} data-size={textSize} data-shape={t.shape} data-kind={t.kind} style={`--c:${t.span.c};--r:${t.span.r};--angle:${pl.angle}deg;--dx:${pl.dx}%;--dy:${pl.dy}%`}>
+<li class={`tile tile--${t.kind} ${t.shape ? 'tile--' + t.shape : ''}`} data-tile={t.id} data-band={t.band} data-list={t.listId} data-size={textSize} data-shape={t.shape} data-kind={t.kind} data-newest={t.newest ? '' : undefined} style={`--c:${t.span.c};--r:${t.span.r};--angle:${pl.angle}deg;--dx:${pl.dx}%;--dy:${pl.dy}%`}>
   <a class="tile__link" href={t.href}>
     <span class="vh">{t.kind === 'thought' ? 'Note' : t.kind === 'queue' ? 'List' : t.kind === 'review' ? 'Review' : t.kind === 'piece' ? 'Writing' : ''}: {t.title}</span>
-    {t.kind === 'thought' && t.shape === 'stepped' && !t.attached ? (
+    {t.kind === 'review' ? (
+      <span class={`clip clip--shape tile__review ${reviewArt ? '' : 'tile__review--noart'}`} aria-hidden="true">
+        {reviewArt && <span class="tile__review-art"><Clip record={t.record} context="wall" decorative sizes="(max-width: 600px) 30vw, 12vw" /></span>}
+        <span class="tile__ticket">
+          <span class="mono tile__ticket-kicker">{t.caption}</span>
+          <span class="tile__ticket-title">{t.title}</span>
+          {t.stars && <span class="tile__ticket-stars">{t.stars}</span>}
+          {t.text && <span class="tile__ticket-text">{t.text}</span>}
+          <span class="tile__ticket-more">Read the review →</span>
+        </span>
+      </span>
+    ) : t.kind === 'thought' && t.shape === 'stepped' && !t.attached ? (
       <span class="clip clip--shape stepped tile__frame tile__frame--thought" aria-hidden="true"><span class="tile__text">{t.text}</span></span>
     ) : t.kind === 'thought' && t.attached ? (
       <span class="clip clip--shape slip slip--fit tile__slip tile__slip--attached" aria-hidden="true"><span class="tile__attached"><Clip record={t.attached} context="list" decorative sizes="20vw" /></span><span class="tile__text">{t.text}</span></span>
@@ -37,6 +49,6 @@ const textOnly = t.kind === 'thought' || t.kind === 'queue' || (t.kind === 'piec
     ) : (
       <Clip record={t.record} context="wall" decorative sizes="(max-width: 600px) 50vw, (max-width: 900px) 25vw, 18vw" />
     )}
-    <span class="tile__cap mono" aria-hidden="true">{textOnly ? '' : t.title}{textOnly ? '' : ' · '}{t.caption}</span>
+    {t.kind !== 'review' && <span class="tile__cap mono" aria-hidden="true">{textOnly ? '' : t.title}{textOnly ? '' : ' · '}{t.caption}</span>}
   </a>
 </li>

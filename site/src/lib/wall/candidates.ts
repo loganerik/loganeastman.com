@@ -18,7 +18,7 @@ export interface WallTile {
   title: string;
   caption: string;
   record: VaultRecord; // artwork source (item / piece / list / post)
-  shape?: 'slip' | 'seal' | 'arch' | 'stepped';
+  shape?: 'slip' | 'seal' | 'arch' | 'stepped' | 'ticket';
   tone?: 'pink' | 'green' | 'ink'; // seals and slips
   attached?: VaultRecord; // a thought's linked thing, shown small above the words
   picks?: VaultRecord[]; // a list's things peeking out of its arch or strip
@@ -28,6 +28,9 @@ export interface WallTile {
   band: 'text' | 'cover' | 'cutout';
   score: number;
   words?: number;
+  stars?: string; // reviews: ★★★½, plus ♥ when liked
+  added?: number; // when it went on the site (ms): the newest tile is always dealt into the first row
+  newest?: boolean;
   listId?: string; // picks: which list they came from (the client keeps 3–5 per list per visit)
 }
 
@@ -38,9 +41,17 @@ function recency(date: string | undefined, half = 90): number {
   return Math.exp(-Math.max(0, age) / half);
 }
 
+/** The latest of a record's stamps: when it was created, dated, added to a list or finished. */
+function stampOf(...ds: Array<unknown>): number {
+  let best = 0;
+  for (const d of ds) { if (!d) continue; const t = new Date(String(d).length <= 10 ? String(d) + 'T00:00:00Z' : String(d)).getTime(); if (!Number.isNaN(t) && t > best) best = t; }
+  return best;
+}
+
 function spanFor(kind: TileKind, r: VaultRecord, words = 0, hero = false): WallTile['span'] {
   if (hero) return { c: 2, r: 2 };
   if (kind === 'queue') return { c: 1, r: 1 };
+  if (kind === 'review') return { c: 2, r: 1 };
   if (kind === 'thought') return words <= 10 ? { c: 1, r: 1 } : { c: 2, r: 1 };
   if (kind === 'piece' && !(r.data as { artwork?: unknown }).artwork) return { c: 1, r: 1 };
   return { c: 1, r: 1 };
@@ -48,6 +59,7 @@ function spanFor(kind: TileKind, r: VaultRecord, words = 0, hero = false): WallT
 
 function bandFor(kind: TileKind, r: VaultRecord): WallTile['band'] {
   const t = (r.data as { artwork?: { treatment?: string }; kind?: string }).artwork?.treatment ?? (r.type === 'item' ? identity.kinds[(r.data as Item).kind]?.treatment : 'typeset');
+  if (kind === 'review') return 'text';
   if (kind === 'thought' || kind === 'queue' || (kind === 'piece' && !(r.data as Writing).artwork)) return 'text';
   if (t === 'cutout' || t === 'paper') return 'cutout';
   return 'cover';
@@ -60,11 +72,11 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
 
   // photos
   for (const it of idx.ofType<Item>('item').filter((i) => i.data.kind === 'photo' && i.data.approved && (i.data.artwork?.clip || i.data.artwork?.thumb)))
-    push({ id: it.data.id, kind: 'photo', href: urlFor(it, idx), title: it.data.title, caption: fmtDate(it.data.taken ?? it.data.created), record: it, score: 1.0 * recency(it.data.taken ?? it.data.created) });
+    push({ id: it.data.id, kind: 'photo', href: urlFor(it, idx), title: it.data.title, caption: fmtDate(it.data.taken ?? it.data.created), record: it, added: stampOf(it.data.created), score: 1.0 * recency(it.data.taken ?? it.data.created) });
   // writing (not root pages)
   for (const w of idx.ofType<Writing>('writing').filter((w) => !identity.writing.rootCollections.includes(w.data.collection))) {
     const coll = idx.config.collections.find((c) => c.key === w.data.collection);
-    push({ id: w.data.id, kind: 'piece', href: urlFor(w, idx), title: w.data.title, caption: `${coll?.title ?? w.data.collection} · ${fmtDate(w.data.date)}`, record: w, shape: coll?.form === 'stepped' ? 'stepped' : 'arch', score: 1.1 * recency(w.data.date) });
+    push({ id: w.data.id, kind: 'piece', href: urlFor(w, idx), title: w.data.title, caption: `${coll?.title ?? w.data.collection} · ${fmtDate(w.data.date)}`, record: w, added: stampOf(w.data.created, w.data.date), shape: coll?.form === 'stepped' ? 'stepped' : 'arch', score: 1.1 * recency(w.data.date) });
   }
   // thoughts
   for (const p of idx.ofType<Feed>('feed').sort((a, b) => String(b.data.date).localeCompare(String(a.data.date))).slice(0, 20)) {
@@ -75,7 +87,7 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
     const words = text.split(' ').length;
     const ab = p.data.about ? idx.resolve(p.data.about) : undefined;
     const attached = ab?.public && ab.type === 'item' && ((ab.data as Item).artwork?.clip || (ab.data as Item).artwork?.thumb) ? ab : undefined;
-    push({ attached, id: p.data.id, kind: hasArt ? 'photo' : 'thought', href: urlFor(p, idx), title: p.data.title ?? text.slice(0, 60), caption: String(p.data.date).length > 10 ? fmtDate(p.data.date, { month: 'short', day: 'numeric' }) + ' · ' + fmtDate(p.data.date, { hour: 'numeric', minute: '2-digit' }) : fmtDate(p.data.date), record: p, shape: hasArt ? undefined : words <= 6 ? 'stepped' : 'slip', text: text.length > 140 ? text.slice(0, 137).trimEnd() + '…' : text, words, score: 0.9 * recency(p.data.date, 30) });
+    push({ attached, id: p.data.id, kind: hasArt ? 'photo' : 'thought', href: urlFor(p, idx), title: p.data.title ?? text.slice(0, 60), caption: String(p.data.date).length > 10 ? fmtDate(p.data.date, { month: 'short', day: 'numeric' }) + ' · ' + fmtDate(p.data.date, { hour: 'numeric', minute: '2-digit' }) : fmtDate(p.data.date), record: p, added: stampOf((p.data as { created?: string }).created, p.data.date), shape: hasArt ? undefined : words <= 6 ? 'stepped' : 'slip', text: text.length > 140 ? text.slice(0, 137).trimEnd() + '…' : text, words, score: 0.9 * recency(p.data.date, 30) });
   }
   // lists: every list is on the wall in one of four forms (seal, arch, stepped frame, slip), chosen by the list's
   // own `form`, else its type's, else dealt round-robin so lists of one type never all look alike; and every list
@@ -92,7 +104,9 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
     const active = entries.filter((e) => e.entry.data.state !== 'done');
     const day = Math.floor(Date.now() / DAY);
     const rnd = splitmix32(hash32(l.data.id, day));
-    const baked = active.map((e) => ({ e, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, identity.wall.bakePerList).map((x) => x.e);
+    const newestE = [...entries].sort((a, b) => stampOf(b.entry.data.added, b.entry.data.finished) - stampOf(a.entry.data.added, a.entry.data.finished))[0];
+    const shuffled = active.map((e) => ({ e, k: rnd() })).sort((a, b) => a.k - b.k).map((x) => x.e);
+    const baked = [...(newestE ? [newestE] : []), ...shuffled.filter((e) => e !== newestE)].slice(0, identity.wall.bakePerList);
     const form = ((l.data as { form?: string }).form ?? (lt as { form?: string } | undefined)?.form ?? forms[((rankWithin.get(`${l.data.list_type}:${l.data.id}`) ?? 0) + (hash32(l.data.list_type) % forms.length)) % forms.length]) as WallTile['shape'];
     const tone: WallTile['tone'] = form === 'slip' ? 'ink' : hash32(l.data.id) & 1 ? 'pink' : 'green';
     const hasArt = (e: ResolvedEntry) => { const a = (e.item.data as { artwork?: { clip?: string; thumb?: string; full?: string } }).artwork; return !!(a?.clip || a?.thumb || a?.full); };
@@ -100,16 +114,18 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
     if (entries.length) push({ id: l.data.id, kind: 'queue', href: urlFor(l, idx), title: l.data.title, caption: lt?.title ?? 'List', record: l, shape: form, tone, picks, count: entries.length, score: 0.75 * recency(entries[0]?.entry.data.finished ?? entries[0]?.entry.data.added) });
     for (const e of baked) {
       const isGift = lt?.key === 'gifts';
-      push({ id: e.entry.data.id, kind: isGift ? 'gift' : 'pick', href: urlFor(e.item, idx), title: e.item.data.title, caption: isGift ? 'Gift idea' : `from ${l.data.title}`, record: e.item, listId: l.data.id, score: 0.8 * (0.5 + 0.5 * recency(e.entry.data.added)) });
+      push({ id: e.entry.data.id, kind: isGift ? 'gift' : 'pick', href: urlFor(e.item, idx), title: e.item.data.title, caption: isGift ? 'Gift idea' : `from ${l.data.title}`, record: e.item, added: stampOf((e.entry.data as { created?: string }).created, e.entry.data.added, e.entry.data.finished), listId: l.data.id, score: 0.8 * (0.5 + 0.5 * recency(e.entry.data.added)) });
     }
   }
-  // reviews of finished subjects
+  // reviews: a ticket stub with the stars and the opening words, the subject's picture pinned beside it
   for (const rv of idx.ofType<Review>('review')) {
     const item = idx.resolve(rv.data.item) as Rec<Item> | undefined;
     if (!item?.public) continue;
-    const finished = !!item.data.finished || idx.ofType('list-entry', { all: true }).some((e) => (e.data as { item: string; state: string }).state === 'done' && idx.resolve((e.data as { item: string }).item)?.path === item.path);
-    if (!finished) continue;
-    push({ id: rv.data.id, kind: 'review', href: urlFor(rv, idx), title: item.data.title, caption: [starText(rv.data.rating, idx.config.site.rating_scale) + ((rv.data as { liked?: boolean }).liked ? ' ♥' : ''), fmtDate(rv.data.date)].map((x) => x.trim()).filter(Boolean).join(' · ') || 'Review', record: item, shape: 'stepped', score: 1.0 * recency(rv.data.date) });
+    const stars = [starText(rv.data.rating, idx.config.site.rating_scale), (rv.data as { liked?: boolean }).liked ? '♥' : ''].filter(Boolean).join(' ');
+    const first = rv.body.split(/\n\s*\n/).map((x) => x.replace(/[#>*_`\[\]!]/g, '').replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
+    const words = first.split(' ');
+    const text = words.length > 24 ? words.slice(0, 24).join(' ').replace(/[,;:]$/, '') + '…' : first;
+    push({ id: rv.data.id, kind: 'review', href: urlFor(rv, idx), title: item.data.title, caption: `Review · ${fmtDate(rv.data.date, { month: 'short', day: 'numeric' })}`, record: item, shape: 'ticket', stars, text, added: stampOf(rv.data.created, rv.data.date), score: 1.2 * recency(rv.data.date) });
   }
 
   // quotas, then global order by score; the two best photos become heroes
@@ -120,7 +136,11 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
   picked.sort((a, b) => b.score - a.score);
   let heroes = 0;
   for (const t of picked) if (t.kind === 'photo' && heroes < 1) { t.span = { c: 2, r: 2 }; heroes++; }
-  return picked.slice(0, identity.wall.maxTiles);
+  const out = picked.slice(0, identity.wall.maxTiles);
+  // the newest thing on the site is always on the wall (the client deals it into the first row)
+  const newest = tiles.filter((t) => t.kind !== 'queue' && t.added).sort((a, b) => b.added! - a.added!)[0];
+  if (newest) { if (!out.includes(newest)) out.splice(Math.min(out.length, identity.wall.maxTiles - 1), 1, newest); newest.newest = true; }
+  return out;
 }
 
 export { titleOf };
