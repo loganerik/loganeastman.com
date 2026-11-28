@@ -1,0 +1,65 @@
+---
+// A review as a scrapbook spread: the poster pinned at a tilt, overlapping a paper slip that holds the stars, the
+// opening lines and an invitation to read the rest. The whole card opens the review; sides alternate down the page.
+import type { Rec } from '../../lib/content';
+import type { Item, Review } from '@lem/vault-core';
+import { urlFor } from '../../lib/urls';
+import { fmtDate } from '../../lib/dates';
+import { restingAngle } from '../../lib/artwork';
+import { plain } from '../../lib/share/data';
+import Clip from '../art/Clip.astro';
+import Stars from '../art/Stars.astro';
+interface Props { review: Rec<Review>; item?: Rec<Item>; scale?: number; flip?: boolean }
+const { review: rv, item, scale = 5, flip = false } = Astro.props;
+const subject = item?.public ? item : undefined;
+const href = urlFor(rv);
+const title = rv.data.title ?? (subject ? `On ${subject.data.title}` : 'Review');
+// the opening paragraph, cut at a word near 50 words so there is always more to read
+const paras = rv.body.split(/\n\s*\n/).map((p) => plain(p)).filter(Boolean);
+const words = (paras[0] ?? '').split(/\s+/);
+const LIMIT = 50;
+const opening = words.length > LIMIT ? words.slice(0, LIMIT).join(' ').replace(/[,;:—-]$/, '') + '…' : words.join(' ');
+const total = plain(rv.body).split(/\s+/).filter(Boolean).length;
+const more = total > words.length || words.length > LIMIT;
+const minutes = Math.max(1, Math.round(total / 230));
+const kind = subject ? ({ film: 'Film', tv: 'Series', book: 'Book', album: 'Album' } as Record<string, string>)[subject.data.kind] ?? '' : '';
+---
+<article class:list={['rcard', { 'rcard--flip': flip, 'rcard--noart': !subject }]} style={`--poster-angle:${restingAngle(rv.data.id, 'cutout')}deg;--slip-angle:${restingAngle(rv.data.id + 's', 'text')}deg`}>
+  {subject && <span class="rcard__poster" aria-hidden="true"><Clip record={subject} context="list" decorative sizes="(max-width: 600px) 45vw, 220px" /></span>}
+  <div class="rcard__slip slip">
+    <p class="mono muted rcard__kicker">{[kind, subject?.data.title, fmtDate(rv.data.date)].filter(Boolean).join(' · ')}</p>
+    <h2 class="rcard__title"><a href={href}>{title}</a></h2>
+    <Stars rating={rv.data.rating} scale={scale} liked={(rv.data as { liked?: boolean }).liked} size="m" class="rcard__stars" />
+    {opening && <p class="rcard__opening">{opening}</p>}
+    <p class="rcard__more"><span class="rcard__cta">{more ? 'Read the full review' : 'Read the review'} <span aria-hidden="true">→</span></span><span class="mono muted rcard__len">{minutes} min read</span></p>
+  </div>
+</article>
+<style>
+  .rcard { position: relative; display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: center; max-width: 46rem; margin-inline: auto; cursor: pointer; }
+  .rcard--flip { grid-template-columns: minmax(0, 1fr) minmax(0, 220px); }
+  .rcard--flip .rcard__poster { order: 2; margin: 0 0 0 -2.5rem; }
+  .rcard--noart { grid-template-columns: minmax(0, 1fr); }
+  .rcard__poster { position: relative; z-index: 2; margin-right: -2.5rem; transform: rotate(var(--poster-angle)); transition: transform var(--motion-fast) var(--ease-lift); }
+  .rcard__poster :global(.clip) { width: 100%; }
+  .rcard__slip { position: relative; z-index: 1; transform: rotate(var(--slip-angle)); padding-inline: calc(var(--step) * 3 + 2.5rem) calc(var(--step) * 3); display: grid; gap: var(--space-2); }
+  .rcard--flip .rcard__slip { padding-inline: calc(var(--step) * 3) calc(var(--step) * 3 + 2.5rem); }
+  .rcard--noart .rcard__slip { padding-inline: calc(var(--step) * 3); }
+  .rcard__kicker { text-transform: uppercase; font-size: 0.7rem; }
+  .rcard__title { font-size: var(--step-2); font-weight: 400; line-height: 1.1; text-wrap: balance; }
+  .rcard__title a { text-decoration: none; color: inherit; }
+  /* the title's link stretches over the whole card */
+  .rcard__title a::after { content: ''; position: absolute; inset: 0; z-index: 3; }
+  .rcard__opening { line-height: 1.55; margin: var(--space-1) 0 0; }
+  .rcard__more { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px dashed var(--rule); }
+  .rcard__cta { font-family: var(--font-display); font-style: italic; font-size: var(--step-0); color: var(--green); }
+  .rcard__len { font-size: 0.7rem; text-transform: uppercase; }
+  .rcard:hover .rcard__poster { transform: rotate(calc(var(--poster-angle) * 0.4)) translateY(-3px); }
+  .rcard:hover .rcard__cta { text-decoration: underline; }
+  .rcard:has(.rcard__title a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 8px; }
+  @media (max-width: 599px) {
+    .rcard, .rcard--flip { grid-template-columns: minmax(0, 1fr); }
+    .rcard__poster, .rcard--flip .rcard__poster { order: 0; width: min(55%, 200px); justify-self: center; margin: 0 0 -1.5rem; }
+    .rcard__slip, .rcard--flip .rcard__slip { padding: calc(var(--step) * 2.5 + 1.5rem) calc(var(--step) * 2.5) calc(var(--step) * 2.5); }
+  }
+  @media (prefers-reduced-motion: reduce) { .rcard__poster { transition: none; } }
+</style>

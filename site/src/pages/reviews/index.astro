@@ -1,38 +1,21 @@
 ---
 import Section from '../../layouts/Section.astro';
 import { index, type Rec } from '../../lib/content';
-import { renderRecord } from '../../lib/render';
-import { urlFor } from '../../lib/urls';
-import { fmtDate } from '../../lib/dates';
-import Clip from '../../components/art/Clip.astro';
-import Stars from '../../components/art/Stars.astro';
+import ReviewCard from '../../components/section/ReviewCard.astro';
 import OwnerOnly from '../../components/private/OwnerOnly.astro';
 import PrivateShelf from '../../components/private/PrivateShelf';
 import type { Review, Item } from '@lem/vault-core';
 const idx = await index();
 const reviews = idx.ofType<Review>('review').sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
-const rows = await Promise.all(reviews.map(async (rv) => ({ rv, item: idx.resolve(rv.data.item) as Rec<Item> | undefined, r: await renderRecord(rv, idx) })));
+const rows = reviews.map((rv) => ({ rv, item: idx.resolve(rv.data.item) as Rec<Item> | undefined }));
 ---
 <Section quiet title="Reviews" count={reviews.length} description="What I thought, after." feeds={[{ title: 'Reviews', href: '/reviews/rss.xml' }]} action={{ label: 'New review', compose: 'review' }}>
   {rows.length === 0 && <p class="muted">No reviews yet.</p>}
   <OwnerOnly><PrivateShelf client:only="preact" type="review" /></OwnerOnly>
   <ul class="reviews" data-shelf-static>
-    {rows.map(({ rv, item, r }) => (
-      <li class="review card">
-        {item?.public && <a class="review__art" href={urlFor(rv)} tabindex="-1" aria-hidden="true"><Clip record={item} context="list" decorative /></a>}
-        <div>
-          <p class="mono muted">{item?.public ? item.data.title : 'Review'} · {fmtDate(rv.data.date)}</p>
-          <h3><a href={urlFor(rv)}>{rv.data.title ?? (item ? `On ${item.data.title}` : 'Review')}</a></h3>
-          <Stars rating={rv.data.rating} scale={idx.config.site.rating_scale} liked={(rv.data as { liked?: boolean }).liked} size="s" />
-          <p class="muted">{r.excerpt}</p>
-        </div>
-      </li>
-    ))}
+    {rows.map(({ rv, item }, i) => <li><ReviewCard review={rv} item={item} scale={idx.config.site.rating_scale} flip={i % 2 === 1} /></li>)}
   </ul>
 </Section>
 <style>
-  .reviews { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-  .review { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--rule-soft); }
-  .review h3 a { text-decoration: none; }
-  .review h3 a:hover { text-decoration: underline; }
+  .reviews { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: grid; gap: clamp(3rem, 8vw, 5rem); }
 </style>
