@@ -20,7 +20,7 @@ function loadFonts() {
   return fonts;
 }
 
-const C = { paper: '#f4ecdf', deep: '#ebe1cf', ink: '#1a1a18', soft: '#4a4843', green: '#243d32', rule: '#bdb5a6' };
+const C = { paper: '#f4ecdf', deep: '#ebe1cf', ink: '#1a1a18', soft: '#4a4843', green: '#243d32', rule: '#bdb5a6', warn: '#a3322a' };
 
 /** An image as a PNG data URI satori can draw, or null when it cannot be had (not yet published, offline). */
 const imgCache = new Map<string, Promise<{ uri: string; w: number; h: number } | null>>();
@@ -63,6 +63,7 @@ export interface ShareInput {
   subKicker?: string; // the attached link's site
   picture?: string | string[]; // /m/… or https://…; a list tries each in turn
   cutout?: boolean; // the picture is a cutout (drawn without a frame)
+  warning?: string; // "Contains spoilers": a red stamp above the title
 }
 
 function sizeFor(text: string, big: number): number {
@@ -83,6 +84,7 @@ function words(s: ShareInput, size: number): El {
   return s.kind === 'piece'
     ? h('div', { flexDirection: 'column', gap: 18 },
         s.kicker && h('div', { fontFamily: 'Mono', fontSize: 22, letterSpacing: 2, color: C.soft, textTransform: 'uppercase' }, s.kicker),
+        s.warning && h('div', { alignSelf: 'flex-start', fontFamily: 'Mono', fontSize: 22, letterSpacing: 3, color: C.warn, border: `2px solid ${C.warn}`, padding: '8px 16px 6px', textTransform: 'uppercase' }, s.warning),
         h('div', { fontFamily: 'Newsreader', fontSize: size, lineHeight: 1.05, color: C.ink }, clamp(s.text, 120)),
         s.sub && h('div', { fontFamily: 'Newsreader', fontStyle: 'italic', fontSize: Math.round(size * 0.42), lineHeight: 1.3, color: C.soft }, clamp(s.sub, 160)))
     : h('div', { flexDirection: 'column', gap: 16, backgroundColor: C.deep, padding: '36px 40px', border: `2px solid ${C.rule}` },
