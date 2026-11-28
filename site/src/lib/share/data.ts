@@ -46,7 +46,7 @@ export function shareForReview(rv: Rec<Review>, idx: VaultIndex, opts: { instagr
   const liked = (rv.data as { liked?: boolean }).liked ? 'Liked' : '';
   return {
     kind: 'piece', text: subject ? subject.data.title : 'Review',
-    kicker: ['Review', rated, liked, fmtDate(rv.data.date)].filter(Boolean).join(' · '),
+    kicker: ['Review', rated, liked, fmtDate(rv.data.date), (rv.data as { spoilers?: boolean }).spoilers && opts.instagram ? 'Contains spoilers' : ''].filter(Boolean).join(' · '),
     // link previews stay spoiler-free; the Instagram image is posted on purpose, so it keeps the opening
     sub: (rv.data as { spoilers?: boolean }).spoilers && !opts.instagram ? 'Contains spoilers' : plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
     ...pick(subject?.data.artwork as Art | undefined),
