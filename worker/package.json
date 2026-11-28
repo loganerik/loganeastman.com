@@ -10,6 +10,7 @@
     "types": "wrangler types"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1",
     "@lem/providers": "*",
     "@lem/vault-core": "*",
     "@modelcontextprotocol/sdk": "^1.32.2",

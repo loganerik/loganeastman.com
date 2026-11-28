@@ -20,6 +20,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "loganeastman", "database_id": "806e0e0a-2f59-4d1e-a8f3-94ad7adcd6b2", "migrations_dir": "migrations" }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "loganeastman-media" }],
   "images": { "binding": "IMAGES" },
+  "browser": { "binding": "BROWSER" },
   "kv_namespaces": [{ "binding": "KV", "id": "90bb4e53908f4c39bc67fc9f385f9d92" }],
   "durable_objects": {
     "bindings": [

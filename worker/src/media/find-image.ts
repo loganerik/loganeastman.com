@@ -2,7 +2,8 @@
 // then a brand mark. Marks are shown whole (treatment "cover"), never cut out.
 import { fetchPageFacts } from '@lem/providers';
 
-export interface FoundImage { url: string; source: 'og' | 'icon' | 'logo' | 'favicon'; bytes: ArrayBuffer; contentType: string }
+export interface FoundImage { url: string; source: 'og' | 'icon' | 'logo' | 'favicon' | 'page' | 'screenshot'; bytes: ArrayBuffer; contentType: string; title?: string }
+import type { Rendered } from './render';
 
 async function probe(url: string, source: FoundImage['source'], fetchImpl: typeof fetch): Promise<FoundImage | null> {
   try {
@@ -18,13 +19,20 @@ async function probe(url: string, source: FoundImage['source'], fetchImpl: typeo
   }
 }
 
-export async function findImage(pageUrl: string, fetchImpl: typeof fetch = (i, o) => fetch(i, o), via?: string): Promise<FoundImage | null> {
+export async function findImage(pageUrl: string, fetchImpl: typeof fetch = (i, o) => fetch(i, o), via?: string, render?: (url: string) => Promise<Rendered | null>): Promise<FoundImage | null> {
   let host = '';
   try { host = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch { return null; }
   const facts = await fetchPageFacts(pageUrl, fetchImpl, { via }).catch(() => null);
   const abs = (u: string | undefined) => { try { return u ? new URL(u, facts?.final_url ?? pageUrl).toString() : undefined; } catch { return undefined; } };
+  // the page's own picture first; a page that draws itself with JavaScript is rendered to find one
+  const og = await (async () => { const u = abs(facts?.image); return u ? probe(u, 'og', fetchImpl) : null; })();
+  if (og) return og;
+  if (render) {
+    const r = await render(pageUrl).catch(() => null);
+    if (r?.image) { const f = await probe(r.image, 'page', fetchImpl); if (f) return { ...f, title: r.title }; }
+    if (r?.shot && r.shot.byteLength > 5000) return { url: pageUrl, source: 'screenshot', bytes: r.shot, contentType: 'image/jpeg', title: r.title };
+  }
   const candidates: Array<[string | undefined, FoundImage['source']]> = [
-    [abs(facts?.image), 'og'],
     [abs(facts?.icon), 'icon'],
     [`https://logo.clearbit.com/${host}?size=512`, 'logo'],
   ];

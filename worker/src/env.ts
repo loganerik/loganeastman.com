@@ -6,6 +6,7 @@ export interface Env {
   VAULT_WRITER: DurableObjectNamespace;
   PROCESSOR: DurableObjectNamespace;
   IMAGES?: ImagesBinding;
+  BROWSER?: Fetcher; // Cloudflare Browser Rendering: pages that draw themselves with JavaScript
   // vars
   ENVIRONMENT: string;
   SITE_URL: string;

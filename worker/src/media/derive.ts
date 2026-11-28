@@ -9,6 +9,7 @@ import { vaultCommit } from '../do/VaultWriter';
 import { hash8, readDims, putVariant, extFor, contentTypeFor } from './store';
 import { enqueue } from '../processor/jobs';
 import { findImage } from './find-image';
+import { renderPage } from './render';
 
 function providerUrl(ref: string, imageBase?: string): string | null {
   if (ref.startsWith('tmdb:')) return Tmdb.posterUrl(ref.slice(5), 'w780', imageBase);
@@ -72,17 +73,23 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
   }
   const sets: Array<{ at: string[]; value: unknown }> = [{ at: ['artwork', 'media'], value: media.id }];
   let foundSource: string | undefined;
+  let foundCache: Awaited<ReturnType<typeof findImage>> | undefined;
   const recRow = await one<{ frontmatter_json: string | null }>(env.DB, 'SELECT frontmatter_json FROM records WHERE id = ?', recordId);
   const pageUrl = (JSON.parse(recRow?.frontmatter_json ?? '{}') as { url?: string }).url;
   const put = async (variant: 'full' | 'thumb' | 'clip', ref: string, width?: number) => {
     let buf: ArrayBuffer;
     let ext: string;
     if (ref.startsWith('find:')) {
-      const found = await findImage(ref.slice(5), fetchImpl, env.PAGE_PROXY_URL || undefined);
+      // found once, used for both sizes (rendering a page costs browser time)
+      const found = (foundCache ??= await findImage(ref.slice(5), fetchImpl, env.PAGE_PROXY_URL || undefined, (u) => renderPage(env, u)));
       if (!found) throw new Error(`no image found for ${ref.slice(5)}`);
       buf = found.bytes;
       ext = found.contentType.includes('png') ? 'png' : found.contentType.includes('svg') ? 'svg' : found.contentType.includes('webp') ? 'webp' : found.contentType.includes('icon') ? 'ico' : 'jpg';
       foundSource = `found-${found.source}`;
+      // a link titled only by its domain takes the rendered page's real title
+      const fm = JSON.parse(recRow?.frontmatter_json ?? '{}') as { title?: string; kind?: string };
+      const host = (() => { try { return new URL(ref.slice(5)).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+      if (found.title && fm.kind === 'link' && (!fm.title || fm.title === host || fm.title === 'www.' + host) && !sets.some((s) => s.at[0] === 'title')) sets.push({ at: ['title'], value: found.title.slice(0, 140) });
     } else {
       const src = ref.startsWith('url:') ? ref.slice(4) : providerUrl(ref, env.TMDB_IMAGE_URL || undefined);
       if (!src) return;
@@ -129,13 +136,13 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
       await handOffToMac(env, recordId, job.record_path, src, (e as Error).message);
       return { media_id: media.id, sets: [], handed_off: true } as { media_id: string; sets: Array<{ at: string[]; value: unknown }> };
     }
-    if (foundSource) { sets.push({ at: ['artwork', 'source'], value: foundSource }); if (foundSource !== 'found-og') sets.push({ at: ['artwork', 'treatment'], value: 'cover' }); }
+    if (foundSource) { sets.push({ at: ['artwork', 'source'], value: foundSource }); if (foundSource !== 'found-og' && foundSource !== 'found-page') sets.push({ at: ['artwork', 'treatment'], value: 'cover' }); }
     // a product shot or page picture gets cut out like an upload would (a found logo or icon stays a cover)
     const recMeta = await one<{ kind: string | null; type: string | null }>(env.DB, 'SELECT kind, type FROM records WHERE id = ?', recordId);
     const recKind = recMeta?.kind;
     const art = (JSON.parse(recRow?.frontmatter_json ?? '{}') as { artwork?: { treatment?: string } }).artwork ?? {};
     // pieces and posts get cut out like things do; set `treatment: paper` on the record to keep a picture whole
-    if (!['book', 'album', 'film', 'tv'].includes(recKind ?? '') && (!foundSource || foundSource === 'found-og') && (!art.treatment || art.treatment === 'cutout')) {
+    if (!['book', 'album', 'film', 'tv'].includes(recKind ?? '') && (!foundSource || foundSource === 'found-og' || foundSource === 'found-page') && (!art.treatment || art.treatment === 'cutout')) {
       const provider = clipProvider(env);
       await run(env.DB, "INSERT OR REPLACE INTO media_variants (media_id, variant, status, provider, params_json, updated_at) VALUES (?, 'clip', 'pending', ?, '{}', ?)", media.id, provider, now());
       await enqueue(env, 'derive_clip', media.id, `clip:${media.id}:auto`, { record_path: job.record_path, media_id: media.id, provider, params: {} }, 5_000);
