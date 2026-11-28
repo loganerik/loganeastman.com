@@ -48,6 +48,6 @@ const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip
     ) : (
       <Clip record={t.record} context="wall" decorative sizes="(max-width: 600px) 50vw, (max-width: 900px) 25vw, 18vw" />
     )}
-    {t.kind !== 'review' && <span class="tile__cap mono" aria-hidden="true">{textOnly ? '' : t.title}{textOnly ? '' : ' · '}{t.caption}</span>}
+    <span class="tile__cap mono" aria-hidden="true">{t.kind === 'review' || textOnly ? '' : t.title + ' · '}{t.caption}</span>
   </a>
 </li>
