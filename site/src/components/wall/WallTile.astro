@@ -24,7 +24,7 @@ const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip
     ) : t.kind === 'thought' && t.shape === 'stepped' && !t.attached ? (
       <span class="clip clip--shape stepped tile__frame tile__frame--thought" aria-hidden="true"><span class="tile__text">{t.text}</span></span>
     ) : t.kind === 'thought' && t.attached ? (
-      <span class="clip clip--shape slip slip--fit tile__slip tile__slip--attached" aria-hidden="true"><span class="tile__attached"><Clip record={t.attached} context="list" decorative sizes="20vw" /></span><span class="tile__text">{t.text}</span></span>
+      <span class="tile__noted" aria-hidden="true"><Clip record={t.attached} context="wall" decorative sizes="(max-width: 600px) 50vw, 20vw" /><span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span></span>
     ) : t.kind === 'thought' ? (
       <span class="clip clip--shape slip slip--fit tile__slip" aria-hidden="true"><span class="tile__text">{t.text}</span></span>
     ) : t.kind === 'queue' && t.shape === 'arch' ? (
