@@ -47,7 +47,7 @@ export function shareForReview(rv: Rec<Review>, idx: VaultIndex): ShareInput {
   return {
     kind: 'piece', text: subject ? subject.data.title : 'Review',
     kicker: ['Review', rated, liked, fmtDate(rv.data.date)].filter(Boolean).join(' · '),
-    sub: plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
+    sub: (rv.data as { spoilers?: boolean }).spoilers ? 'Contains spoilers' : plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
     ...pick(subject?.data.artwork as Art | undefined),
   };
 }

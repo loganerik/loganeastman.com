@@ -174,6 +174,7 @@ export const reviewSchema = z.looseObject({
   date: dateish,
   rating: z.number().optional(),
   liked: z.boolean().optional(),
+  spoilers: z.boolean().optional(),
   draft: z.boolean().default(false),
 });
 export type Review = z.infer<typeof reviewSchema>;

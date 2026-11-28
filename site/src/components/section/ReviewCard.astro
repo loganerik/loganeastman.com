@@ -12,6 +12,7 @@ import Stars from '../art/Stars.astro';
 interface Props { review: Rec<Review>; item?: Rec<Item>; scale?: number; flip?: boolean }
 const { review: rv, item, scale = 5, flip = false } = Astro.props;
 const subject = item?.public ? item : undefined;
+const spoilers = !!(rv.data as { spoilers?: boolean }).spoilers;
 const href = urlFor(rv);
 const title = subject ? subject.data.title : 'Review';
 // the opening paragraph, cut at a word near 50 words so there is always more to read
@@ -30,7 +31,8 @@ const kind = subject ? ({ film: 'Film', tv: 'Series', book: 'Book', album: 'Albu
     <p class="mono muted rcard__kicker">{[kind, fmtDate(rv.data.date)].filter(Boolean).join(' · ')}</p>
     <h2 class="rcard__title"><a href={href}>{title}</a></h2>
     <Stars rating={rv.data.rating} scale={scale} liked={(rv.data as { liked?: boolean }).liked} size="m" class="rcard__stars" />
-    {opening && <p class="rcard__opening">{opening}</p>}
+    {spoilers && <p class="mono rcard__spoilers">Contains spoilers</p>}
+    {opening && !spoilers && <p class="rcard__opening">{opening}</p>}
     <p class="rcard__more"><span class="rcard__cta">{more ? 'Read the full review' : 'Read the review'} <span aria-hidden="true">→</span></span><span class="mono muted rcard__len">{minutes} min read</span></p>
   </div>
 </article>
@@ -49,6 +51,7 @@ const kind = subject ? ({ film: 'Film', tv: 'Series', book: 'Book', album: 'Albu
   .rcard__title a { text-decoration: none; color: inherit; }
   /* the title's link stretches over the whole card */
   .rcard__title a::after { content: ''; position: absolute; inset: 0; z-index: 3; }
+  .rcard__spoilers { width: fit-content; margin: var(--space-1) 0 0; padding: 0.25rem 0.7rem; border: 1px solid var(--pink-ink); color: var(--pink-ink); background: var(--pink); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; }
   .rcard__opening { line-height: 1.55; margin: var(--space-1) 0 0; }
   .rcard__more { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px dashed var(--rule); }
   .rcard__cta { font-family: var(--font-display); font-style: italic; font-size: var(--step-0); color: var(--green); }
