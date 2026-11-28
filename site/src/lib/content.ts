@@ -59,6 +59,12 @@ export function listsContaining(idx: VaultIndex, item: Rec<Item>): ResolvedEntry
   return out;
 }
 
+/** A review is titled by what it is about: the film, book or album's own title. */
+export function reviewTitle(idx: VaultIndex, rv: Rec<Review>): string {
+  const it = idx.resolve(rv.data.item) as Rec<Item> | undefined;
+  return it?.public ? it.data.title : 'Review';
+}
+
 export function reviewsOf(idx: VaultIndex, item: Rec<Item>): Rec<Review>[] {
   return idx.ofType<Review>('review').filter((r) => idx.resolve(r.data.item)?.path === item.path);
 }

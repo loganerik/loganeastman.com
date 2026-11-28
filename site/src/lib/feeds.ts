@@ -1,7 +1,7 @@
 import type { VaultIndex, VaultRecord } from '../loaders/index';
 import { renderRecord } from './render';
 import { urlFor, titleOf } from './urls';
-import { feedPosts } from './content';
+import { feedPosts, reviewTitle, type Rec } from './content';
 import identity from '@theme/identity';
 import type { Writing, Review } from '@lem/vault-core';
 
@@ -11,7 +11,7 @@ export async function feedItem(r: VaultRecord, idx: VaultIndex): Promise<FeedIte
   const html = await renderRecord(r, idx);
   const d = r.data as { date?: string; created?: string; tags?: string[] };
   return {
-    title: titleOf(r) || html.excerpt.slice(0, 80),
+    title: (r.type === 'review' ? `Review: ${reviewTitle(idx, r as Rec<Review>)}` : titleOf(r)) || html.excerpt.slice(0, 80),
     link: new URL(urlFor(r, idx), identity.site.url).toString(),
     pubDate: new Date(d.date ?? d.created ?? Date.now()),
     description: html.excerpt,

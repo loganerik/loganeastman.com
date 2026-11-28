@@ -45,7 +45,7 @@ export function shareForReview(rv: Rec<Review>, idx: VaultIndex): ShareInput {
   const rated = rv.data.rating != null ? `${String(clampRating(rv.data.rating, scale)).replace('.5', '½')}/${scale}` : '';
   const liked = (rv.data as { liked?: boolean }).liked ? 'Liked' : '';
   return {
-    kind: 'piece', text: rv.data.title ?? (subject ? `On ${subject.data.title}` : 'Review'),
+    kind: 'piece', text: subject ? subject.data.title : 'Review',
     kicker: ['Review', rated, liked, fmtDate(rv.data.date)].filter(Boolean).join(' · '),
     sub: plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
     ...pick(subject?.data.artwork as Art | undefined),

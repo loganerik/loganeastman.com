@@ -27,7 +27,7 @@ export function fieldsFor(type: string, cfg: Config | null, kind?: string): Fiel
     };
     case 'review': return {
       essentials: [{ key: 'item', label: 'What it is about', kind: 'record', recordType: 'item' }, { key: 'rating', label: 'Rating', kind: 'stars', max: cfg?.site?.rating_scale ?? 5 }, { key: 'liked', label: 'Liked', kind: 'heart' }],
-      more: [{ key: 'title', label: 'Title', kind: 'text', placeholder: 'optional' }, { key: 'date', label: 'Date', kind: 'date' }, draftF, vis, tagsF, peopleF],
+      more: [{ key: 'date', label: 'Date', kind: 'date' }, draftF, vis, tagsF, peopleF],
     };
     case 'list': return {
       essentials: [{ key: 'title', label: 'Title', kind: 'text' }, { key: 'list_type', label: 'Kind of list', kind: 'select', options: listTypes }],

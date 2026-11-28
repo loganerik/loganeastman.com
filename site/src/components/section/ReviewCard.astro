@@ -13,7 +13,7 @@ interface Props { review: Rec<Review>; item?: Rec<Item>; scale?: number; flip?: 
 const { review: rv, item, scale = 5, flip = false } = Astro.props;
 const subject = item?.public ? item : undefined;
 const href = urlFor(rv);
-const title = rv.data.title ?? (subject ? `On ${subject.data.title}` : 'Review');
+const title = subject ? subject.data.title : 'Review';
 // the opening paragraph, cut at a word near 50 words so there is always more to read
 const paras = rv.body.split(/\n\s*\n/).map((p) => plain(p)).filter(Boolean);
 const words = (paras[0] ?? '').split(/\s+/);
@@ -27,7 +27,7 @@ const kind = subject ? ({ film: 'Film', tv: 'Series', book: 'Book', album: 'Albu
 <article class:list={['rcard', { 'rcard--flip': flip, 'rcard--noart': !subject }]} style={`--poster-angle:${restingAngle(rv.data.id, 'cutout')}deg;--slip-angle:${restingAngle(rv.data.id + 's', 'text')}deg`}>
   {subject && <span class="rcard__poster" aria-hidden="true"><Clip record={subject} context="list" decorative sizes="(max-width: 600px) 45vw, 220px" /></span>}
   <div class="rcard__slip slip">
-    <p class="mono muted rcard__kicker">{[kind, subject?.data.title, fmtDate(rv.data.date)].filter(Boolean).join(' · ')}</p>
+    <p class="mono muted rcard__kicker">{[kind, fmtDate(rv.data.date)].filter(Boolean).join(' · ')}</p>
     <h2 class="rcard__title"><a href={href}>{title}</a></h2>
     <Stars rating={rv.data.rating} scale={scale} liked={(rv.data as { liked?: boolean }).liked} size="m" class="rcard__stars" />
     {opening && <p class="rcard__opening">{opening}</p>}
