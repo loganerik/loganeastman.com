@@ -3,14 +3,14 @@
 import Base from './Base.astro';
 import '../styles/prose.css';
 import '../styles/editor.css';
-interface Props { title: string; description?: string; image?: string; kicker?: string; meta?: string[]; noindex?: boolean; wide?: boolean; feeds?: Array<{ title: string; href: string }>; minimal?: boolean; share?: { url: string; title: string; image: string }; stars?: { rating?: number | null; scale?: number; liked?: boolean }; cue?: string }
-const { title, description, image, kicker, meta = [], noindex, wide = false, feeds, minimal = false, share, stars, cue } = Astro.props;
+interface Props { title: string; description?: string; image?: string; kicker?: string; meta?: string[]; noindex?: boolean; wide?: boolean; feeds?: Array<{ title: string; href: string }>; minimal?: boolean; share?: { url: string; title: string; image: string }; stars?: { rating?: number | null; scale?: number; liked?: boolean }; cue?: string; side?: boolean }
+const { title, description, image, kicker, meta = [], noindex, wide = false, feeds, minimal = false, share, stars, cue, side = false } = Astro.props;
 import Stars from '../components/art/Stars.astro';
 import ShareBar from '../components/site/ShareBar.astro';
 ---
 <Base title={title} description={description} image={image} type="article" noindex={noindex} feeds={feeds} minimal={minimal}>
   <article class={`reading wrap ${wide ? 'reading--wide' : ''}`}>
-    <header class="reading__head">
+    <header class:list={["reading__head", { "reading__head--side": side }]}>
       <slot name="art" />
       <div class="reading__titles">
         <div data-article>
@@ -53,6 +53,15 @@ import ShareBar from '../components/site/ShareBar.astro';
   .reading__cue-arrow { display: inline-block; animation: cue-bob 1.6s ease-in-out infinite; }
   @keyframes cue-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
   .reading__after { margin-top: var(--space-6); }
+  /* side by side (reviews): the picture on the left, title, stars, date and share beside it, so the words start on the first screen */
+  .reading__head--side { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); align-items: center; column-gap: var(--space-5); text-align: left; }
+  .reading__head--side .reading__titles { justify-items: start; }
+  .reading__head--side .reading__title { font-size: var(--step-3); }
+  .reading__head--side .reading__kicker { margin-bottom: var(--space-1); }
+  .reading__head--side .reading__stars, .reading__head--side .reading__meta { margin-top: var(--space-2); }
+  .reading__head--side :global(.sharebar) { justify-content: flex-start; margin: var(--space-3) 0 0; }
+  .reading__head--side .reading__cue { margin-top: var(--space-3); font-size: var(--step-0); }
+  @media (max-width: 599px) { .reading__head--side { grid-template-columns: 34% minmax(0, 1fr); column-gap: var(--space-4); } .reading__head--side .reading__title { font-size: var(--step-2); } }
   @media (max-width: 599px) { .reading { padding-top: var(--space-3); } .reading__head { gap: var(--space-3); } }
   @media (prefers-reduced-motion: reduce) { .reading__cue-arrow { animation: none; } }
   .reading :global([data-article]) + :global([data-article]) { max-width: var(--measure); margin-inline: auto; }
