@@ -29,15 +29,19 @@ const facts: string[] = [];
 if (x.category) facts.push(x.subtype ? `${x.category} · ${x.subtype}` : x.category);
 if (x.details) facts.push(x.details);
 const host = hostOf(d.url);
+// where the item sits ("On Christmas Wishlist 2026") leads the page: above the picture on phones, above the title on wider screens
+const context = Astro.slots.has('context') ? await Astro.slots.render('context') : '';
 const kickerText = `${kind?.label ?? d.kind}${d.year ? ' · ' + d.year : x.published_year ? ' · ' + x.published_year : ''}`;
 ---
 <header class={`item-head ${typeset ? 'item-head--typeset' : ''}`}>
+  {context && <div class="item-head__context item-head__context--narrow" set:html={context} />}
   {!typeset && (
     <div class="item-head__art">
       <Clip record={item} context="page" priority class="item-head__clip" />
     </div>
   )}
   <div class="item-head__text">
+    {context && <div class="item-head__context item-head__context--wide" set:html={context} />}
     <p class="mono muted">{kickerText}</p>
     {typeset ? (
       <h1 class="item-head__title item-head__title--lettering" data-len={lengthClass(d.title)}>{d.title}</h1>
@@ -47,6 +51,7 @@ const kickerText = `${kind?.label ?? d.kind}${d.year ? ' · ' + d.year : x.publi
     {(credits.length > 0 || priceText) && <p class="item-head__credits muted">{credits.join(' · ')}{credits.length > 0 && priceText ? ' · ' : ''}{priceText && <span class="item-head__price">{priceText}</span>}</p>}
     {facts.length > 0 && <p class="mono muted item-head__facts">{facts.join(' · ')}</p>}
     {d.cast?.length ? <p class="mono muted item-head__cast">With {d.cast.join(', ')}</p> : null}
+    <slot name="why" />
     <p class="chips item-head__links">
       {d.url && <a class="btn" href={d.url} rel="noopener" target="_blank">{isProduct ? 'Shop' : 'Open'} · {host}</a>}
       {d.kind === 'book' && d.openlibrary_id && <a class="btn" href={`https://openlibrary.org/works/${d.openlibrary_id}`} rel="noopener" target="_blank">Open Library</a>}
@@ -69,4 +74,7 @@ const kickerText = `${kind?.label ?? d.kind}${d.year ? ' · ' + d.year : x.publi
   .item-head__price { color: var(--ink); }
   .item-head__facts { margin-top: var(--space-2); text-transform: none; letter-spacing: 0.02em; }
   .item-head__links { margin-top: var(--space-3); }
+  .item-head__context--narrow { display: block; }
+  .item-head__context--wide { display: none; }
+  @media (min-width: 720px) { .item-head__context--narrow { display: none; } .item-head__context--wide { display: block; } }
 </style>

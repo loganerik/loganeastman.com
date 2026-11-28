@@ -8,9 +8,11 @@ import { fmtDate } from '../../lib/dates';
 import { restingAngle } from '../../lib/artwork';
 import { index } from '../../lib/content';
 import Clip from '../art/Clip.astro';
+import ShareBar from '../site/ShareBar.astro';
+import { slugOf } from '../../lib/urls';
 import type { Item } from '@lem/vault-core';
-interface Props { post: Rec<Feed>; angle?: boolean; link?: boolean }
-const { post, angle = false, link = true } = Astro.props;
+interface Props { post: Rec<Feed>; angle?: boolean; link?: boolean; share?: boolean }
+const { post, angle = false, link = true, share = false } = Astro.props;
 const r = await renderRecord(post);
 const href = urlFor(post);
 // what the post is about (a link, a film, a thing) shows as a card under the words, like a link in a tweet
@@ -37,9 +39,12 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
       </span>
     </a>
   )}
-  <p class="feed-slip__meta mono muted">
-    {link ? <a href={href}><time datetime={String(post.data.date)}>{date}</time></a> : <time datetime={String(post.data.date)}>{date}</time>}
-  </p>
+  <div class="feed-slip__foot">
+    <p class="feed-slip__meta mono muted">
+      {link ? <a href={href}><time datetime={String(post.data.date)}>{date}</time></a> : <time datetime={String(post.data.date)}>{date}</time>}
+    </p>
+    {share && <ShareBar url={href} title={(post.data.title ?? post.body).replace(/\s+/g, ' ').trim().slice(0, 70)} image={`/og/notes/${slugOf(post)}-instagram.png`} variant="link" label="Share" class="feed-slip__share" />}
+  </div>
 </article>
 <style>
   .feed-slip { font-size: var(--step-0); }
@@ -59,7 +64,8 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
   .feed-card__site { font-size: 0.65rem; text-transform: uppercase; }
   .feed-card__title { font-family: var(--font-display); font-size: var(--step-0); line-height: 1.25; text-wrap: balance; }
   .feed-card:hover .feed-card__title { text-decoration: underline; }
-  .feed-slip__meta { margin-top: var(--space-3); }
+  .feed-slip__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-3); }
+  .feed-slip__meta { margin: 0; }
   .feed-slip__meta a { text-decoration: none; }
   .feed-slip__meta a:hover { text-decoration: underline; }
 </style>

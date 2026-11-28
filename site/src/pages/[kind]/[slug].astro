@@ -33,21 +33,15 @@ const description = d.synopsis ?? r.excerpt ?? `${identity.kinds[d.kind]?.label 
 <Base title={d.title} description={description} image={d.artwork?.full ?? d.artwork?.thumb} type="article">
   <article class="wrap item">
   <ItemHeader item={item}>
+    {lists.length > 0 && (
+      <p slot="context" class="mono on-list">{lists.map((e, i) => <>{i > 0 && <br />}On <a href={urlFor(e.list)}>{e.list.data.title}</a>{e.entry.data.state === 'done' ? ' · finished' : ''} · added {fmtDate(e.entry.data.added)}</>)}</p>
+    )}
+    {lists.some((e) => e.why) && <div slot="why" class="on-list__why">{lists.filter((e) => e.why).map((e) => <p>{e.why}</p>)}</div>}
     <OwnerOnly>
       <InlineEdit client:only="preact" recordId={d.id} title={d.title} type="item" extra={[{ label: 'Write a review', compose: 'review', item: item.path, itemTitle: d.title, itemKind: d.kind }, { label: 'Add to a list', compose: 'list-entry', item: item.path, itemTitle: d.title, itemKind: d.kind }]} />
       <CompleteButton client:only="preact" itemId={d.id} kind={d.kind} title={d.title} finished={d.finished as string | undefined} />
     </OwnerOnly>
   </ItemHeader>
-  {lists.length > 0 && (
-    <section class="on-lists">
-      {lists.map((e) => (
-        <div class="on-lists__row">
-          <p class="mono muted">On <a href={urlFor(e.list)}>{e.list.data.title}</a>{e.entry.data.state === 'done' && ' · finished'} · added {fmtDate(e.entry.data.added)}</p>
-          {e.why && <p class="on-lists__why">{e.why}</p>}
-        </div>
-      ))}
-    </section>
-  )}
   {d.synopsis && <p class="synopsis muted" data-article>{d.synopsis}</p>}
   {r.html && <div class="prose" data-article set:html={r.html} />}
   <div class="after-wrap">
@@ -72,8 +66,11 @@ const description = d.synopsis ?? r.excerpt ?? `${identity.kinds[d.kind]?.label 
 <style>
   .item { padding-top: var(--space-5); }
   .owner-row { margin-top: var(--space-3); }
-  .on-lists { margin: 0 0 var(--space-4); display: grid; gap: var(--space-3); max-width: var(--measure); }
-  .on-lists__why { font-size: var(--step-1); line-height: 1.35; margin-top: var(--space-1); }
+  /* where it sits on the site comes first: visitors from the wall see straight away why it is here */
+  .on-list { display: inline-block; margin: 0 0 var(--space-3); padding: 0.4rem 0.8rem 0.35rem; background: var(--pink); color: var(--pink-ink); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.7; }
+  .on-list a { color: var(--ink); text-decoration-color: color-mix(in oklab, var(--pink-ink) 55%, transparent); }
+  .on-list__why { margin: var(--space-3) 0; font-family: var(--font-display); font-style: italic; font-size: var(--step-1); line-height: 1.35; max-width: var(--measure); }
+  .on-list__why p { margin: 0 0 var(--space-2); }
   .synopsis { max-width: var(--measure); margin-bottom: var(--space-4); font-size: var(--step-0); }
   .after { margin-top: var(--space-5); max-width: var(--measure); }
   .plain { list-style: none; padding: 0; margin: var(--space-3) 0 0; display: grid; gap: var(--space-2); }
