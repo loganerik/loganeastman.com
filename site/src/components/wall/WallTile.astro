@@ -21,8 +21,7 @@ const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip
           <span class="mono tile__ticket-kicker">{t.caption}</span>
           <span class="tile__ticket-title">{t.title}</span>
           {t.stars && <span class="tile__ticket-stars">{t.stars}</span>}
-          {t.text && <span class="tile__ticket-text">{t.text}</span>}
-          <span class="tile__ticket-more">Read the review →</span>
+          <span class="tile__ticket-more">Read →</span>
         </span>
       </span>
     ) : t.kind === 'thought' && t.shape === 'stepped' && !t.attached ? (
