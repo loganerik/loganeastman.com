@@ -38,7 +38,7 @@ export function shareForPiece(piece: Rec<Writing>, idx: VaultIndex): ShareInput 
   return { kind: 'piece', text: piece.data.title, kicker: `${c?.title ?? piece.data.collection} · ${fmtDate(piece.data.date)}`, sub: piece.data.summary, ...pick(piece.data.artwork as Art | undefined) };
 }
 
-export function shareForReview(rv: Rec<Review>, idx: VaultIndex): ShareInput {
+export function shareForReview(rv: Rec<Review>, idx: VaultIndex, opts: { instagram?: boolean } = {}): ShareInput {
   const item = idx.resolve(rv.data.item) as Rec<Item> | undefined;
   const subject = item?.public ? item : undefined;
   const scale = idx.config.site.rating_scale ?? 5;
@@ -47,7 +47,8 @@ export function shareForReview(rv: Rec<Review>, idx: VaultIndex): ShareInput {
   return {
     kind: 'piece', text: subject ? subject.data.title : 'Review',
     kicker: ['Review', rated, liked, fmtDate(rv.data.date)].filter(Boolean).join(' · '),
-    sub: (rv.data as { spoilers?: boolean }).spoilers ? 'Contains spoilers' : plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
+    // link previews stay spoiler-free; the Instagram image is posted on purpose, so it keeps the opening
+    sub: (rv.data as { spoilers?: boolean }).spoilers && !opts.instagram ? 'Contains spoilers' : plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
     ...pick(subject?.data.artwork as Art | undefined),
   };
 }
