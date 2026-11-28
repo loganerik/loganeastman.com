@@ -48,11 +48,8 @@ function stampOf(...ds: Array<unknown>): number {
   return best;
 }
 
-function spanFor(kind: TileKind, r: VaultRecord, words = 0, hero = false): WallTile['span'] {
-  if (hero) return { c: 2, r: 2 };
-  if (kind === 'queue') return { c: 1, r: 1 };
-  if (kind === 'thought') return words <= 10 ? { c: 1, r: 1 } : { c: 2, r: 1 };
-  if (kind === 'piece' && !(r.data as { artwork?: unknown }).artwork) return { c: 1, r: 1 };
+// every tile takes exactly one cell: nothing doubles up, long notes are trimmed to fit instead
+function spanFor(_kind: TileKind, _r: VaultRecord, _words = 0, _hero = false): WallTile['span'] {
   return { c: 1, r: 1 };
 }
 
@@ -86,7 +83,7 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
     const words = text.split(' ').length;
     const ab = p.data.about ? idx.resolve(p.data.about) : undefined;
     const attached = ab?.public && ab.type === 'item' && ((ab.data as Item).artwork?.clip || (ab.data as Item).artwork?.thumb) ? ab : undefined;
-    push({ attached, id: p.data.id, kind: hasArt ? 'photo' : 'thought', href: urlFor(p, idx), title: p.data.title ?? text.slice(0, 60), caption: String(p.data.date).length > 10 ? fmtDate(p.data.date, { month: 'short', day: 'numeric' }) + ' · ' + fmtDate(p.data.date, { hour: 'numeric', minute: '2-digit' }) : fmtDate(p.data.date), record: p, added: stampOf((p.data as { created?: string }).created, p.data.date), shape: hasArt ? undefined : words <= 6 ? 'stepped' : 'slip', text: text.length > 140 ? text.slice(0, 137).trimEnd() + '…' : text, words, score: 0.9 * recency(p.data.date, 30) });
+    push({ attached, id: p.data.id, kind: hasArt ? 'photo' : 'thought', href: urlFor(p, idx), title: p.data.title ?? text.slice(0, 60), caption: String(p.data.date).length > 10 ? fmtDate(p.data.date, { month: 'short', day: 'numeric' }) + ' · ' + fmtDate(p.data.date, { hour: 'numeric', minute: '2-digit' }) : fmtDate(p.data.date), record: p, added: stampOf((p.data as { created?: string }).created, p.data.date), shape: hasArt ? undefined : words <= 6 ? 'stepped' : 'slip', text: text.length > 110 ? text.slice(0, 107).replace(/\s+\S*$/, '') + '…' : text, words, score: 0.9 * recency(p.data.date, 30) });
   }
   // lists: every list is on the wall in one of four forms (seal, arch, stepped frame, slip), chosen by the list's
   // own `form`, else its type's, else dealt round-robin so lists of one type never all look alike; and every list
@@ -133,8 +130,6 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
   const picked: WallTile[] = [];
   for (const [k, list] of byKind) picked.push(...list.sort((a, b) => b.score - a.score).slice(0, quotas[k] ?? 6));
   picked.sort((a, b) => b.score - a.score);
-  let heroes = 0;
-  for (const t of picked) if (t.kind === 'photo' && heroes < 1) { t.span = { c: 2, r: 2 }; heroes++; }
   const out = picked.slice(0, identity.wall.maxTiles);
   // the newest thing on the site is always on the wall (the client deals it into the first row)
   const newest = tiles.filter((t) => t.kind !== 'queue' && t.added).sort((a, b) => b.added! - a.added!)[0];
