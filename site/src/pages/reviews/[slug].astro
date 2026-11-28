@@ -3,6 +3,7 @@ import Reading from '../../layouts/Reading.astro';
 import OwnerOnly from '../../components/private/OwnerOnly.astro';
 import InlineEdit from '../../components/private/editor/InlineEdit';
 import Clip from '../../components/art/Clip.astro';
+import BackLink from '../../components/site/BackLink.astro';
 import { index, type Rec } from '../../lib/content';
 import { renderRecord } from '../../lib/render';
 import { urlFor, slugOf } from '../../lib/urls';
@@ -18,12 +19,13 @@ const item = idx.resolve(rv.data.item) as Rec<Item> | undefined;
 const r = await renderRecord(rv, idx);
 const title = rv.data.title ?? (item ? `On ${item.data.title}` : 'Review');
 ---
-<Reading title={title} description={r.excerpt} kicker="Review" meta={[fmtDate(rv.data.date)]} stars={{ rating: rv.data.rating, scale: idx.config.site.rating_scale, liked: (rv.data as { liked?: boolean }).liked }}>
+<Reading title={title} description={r.excerpt} kicker="Review" meta={[fmtDate(rv.data.date)]} minimal image={`/og/reviews/${slugOf(rv)}.png`} share={{ url: Astro.url.pathname, title, image: `/og/reviews/${slugOf(rv)}-instagram.png` }} stars={{ rating: rv.data.rating, scale: idx.config.site.rating_scale, liked: (rv.data as { liked?: boolean }).liked }}>
   <Fragment slot="art">{item?.public && <a href={urlFor(item)} class="subject"><Clip record={item} context="list" /></a>}</Fragment>
   <OwnerOnly slot="controls"><InlineEdit client:only="preact" recordId={rv.data.id} title={rv.data.title} type="review" /></OwnerOnly>
   {item?.public && <p class="mono muted">About <a href={urlFor(item)}>{item.data.title}</a></p>}
   <Fragment set:html={r.html} />
+  <Fragment slot="after"><BackLink href="/reviews/" label="Reviews" /></Fragment>
 </Reading>
 <style>
-  .subject { display: block; max-width: 180px; }
+  .subject { display: block; width: min(180px, 50vw); justify-self: center; margin-inline: auto; }
 </style>

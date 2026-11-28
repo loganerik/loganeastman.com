@@ -1,5 +1,6 @@
 // What a thought or a piece shows on its share image.
-import type { Feed, Item, Writing } from '@lem/vault-core';
+import type { Feed, Item, Review, Writing } from '@lem/vault-core';
+import { clampRating } from '../stars';
 import type { VaultIndex } from '../../loaders/index';
 import type { Rec } from '../content';
 import { fmtDate } from '../dates';
@@ -35,4 +36,18 @@ export function shareForFeed(post: Rec<Feed>, idx: VaultIndex): ShareInput {
 export function shareForPiece(piece: Rec<Writing>, idx: VaultIndex): ShareInput {
   const c = idx.config.collections.find((x) => x.key === piece.data.collection);
   return { kind: 'piece', text: piece.data.title, kicker: `${c?.title ?? piece.data.collection} · ${fmtDate(piece.data.date)}`, sub: piece.data.summary, ...pick(piece.data.artwork as Art | undefined) };
+}
+
+export function shareForReview(rv: Rec<Review>, idx: VaultIndex): ShareInput {
+  const item = idx.resolve(rv.data.item) as Rec<Item> | undefined;
+  const subject = item?.public ? item : undefined;
+  const scale = idx.config.site.rating_scale ?? 5;
+  const rated = rv.data.rating != null ? `${String(clampRating(rv.data.rating, scale)).replace('.5', '½')}/${scale}` : '';
+  const liked = (rv.data as { liked?: boolean }).liked ? 'Liked' : '';
+  return {
+    kind: 'piece', text: rv.data.title ?? (subject ? `On ${subject.data.title}` : 'Review'),
+    kicker: ['Review', rated, liked, fmtDate(rv.data.date)].filter(Boolean).join(' · '),
+    sub: plain(rv.body).slice(0, 180).replace(/\s\S*$/, '') + (plain(rv.body).length > 180 ? '…' : ''),
+    ...pick(subject?.data.artwork as Art | undefined),
+  };
 }
