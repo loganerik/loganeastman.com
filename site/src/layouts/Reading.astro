@@ -19,6 +19,7 @@ import ShareBar from '../components/site/ShareBar.astro';
           {stars && <p class="reading__stars"><Stars {...stars} size="l" /></p>}
           {meta.length > 0 && <p class="mono muted reading__meta">{meta.map((m, i) => <><span>{m}</span>{i < meta.length - 1 && <span class="sep"> · </span>}</>)}</p>}
           {share && <ShareBar {...share} compact />}
+          {cue && <a class="reading__cue" href="#read" data-cue>{cue} <span class="reading__cue-arrow" aria-hidden="true">↓</span></a>}
         </div>
         <slot name="controls" />
       </div>
@@ -26,23 +27,14 @@ import ShareBar from '../components/site/ShareBar.astro';
     <div class="reading__body prose" data-article id="read">
       <slot />
     </div>
-    <div data-article><slot name="after" /></div>
+    <div data-article class="reading__after"><slot name="after" /></div>
   </article>
-  {cue && (
-    <a class="reading__cue" href="#read" data-cue hidden><span>{cue}</span><span class="reading__cue-arrow" aria-hidden="true">↓</span></a>
-    <script>
-      // a nudge to keep reading: shown while the words are still below the fold, gone once you start scrolling
-      const cue = document.querySelector<HTMLElement>('[data-cue]');
-      const body = document.getElementById('read');
-      if (cue && body) {
-        const update = () => { const hide = scrollY > 60 || body.getBoundingClientRect().top < innerHeight * 0.85; cue.hidden = false; cue.classList.toggle('is-gone', hide); };
-        update();
-        addEventListener('scroll', update, { passive: true });
-        addEventListener('resize', update);
-        cue.addEventListener('click', (e) => { e.preventDefault(); body.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
-      }
-    </script>
-  )}
+  {cue && <script>
+    document.querySelector('[data-cue]')?.addEventListener('click', (e) => {
+      const body = document.getElementById('read'); if (!body) return;
+      e.preventDefault(); body.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    });
+  </script>}
 </Base>
 <style>
   .reading { padding-top: var(--space-5); }
@@ -56,10 +48,12 @@ import ShareBar from '../components/site/ShareBar.astro';
   .reading__meta { margin-top: var(--space-3); }
   .reading__stars { margin: var(--space-3) 0 0; }
   .reading__body { margin-inline: auto; scroll-margin-top: var(--space-5); }
-  .reading__cue { position: fixed; left: 50%; bottom: max(1.2rem, env(safe-area-inset-bottom)); z-index: 20; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.55rem 1.1rem; background: var(--ink); color: var(--on-dark); text-decoration: none; font-family: var(--font-display); font-style: italic; font-size: var(--step-0); border-radius: 999px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); transition: opacity 240ms var(--ease-lift), transform 240ms var(--ease-lift); }
-  .reading__cue.is-gone { opacity: 0; pointer-events: none; transform: translate(-50%, 0.8rem); }
+  .reading__cue { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: var(--space-4); color: var(--green); text-decoration: none; font-family: var(--font-display); font-style: italic; font-size: var(--step-1); }
+  .reading__cue:hover { text-decoration: underline; }
   .reading__cue-arrow { display: inline-block; animation: cue-bob 1.6s ease-in-out infinite; }
-  @keyframes cue-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
-  @media (prefers-reduced-motion: reduce) { .reading__cue, .reading__cue-arrow { animation: none; transition: none; } }
+  @keyframes cue-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+  .reading__after { margin-top: var(--space-6); }
+  @media (max-width: 599px) { .reading { padding-top: var(--space-3); } .reading__head { gap: var(--space-3); } }
+  @media (prefers-reduced-motion: reduce) { .reading__cue-arrow { animation: none; } }
   .reading :global([data-article]) + :global([data-article]) { max-width: var(--measure); margin-inline: auto; }
 </style>
