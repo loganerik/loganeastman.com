@@ -1,11 +1,10 @@
 ---
-// A short thought on a small stepped paper slip. The shape fits the words.
+// A note on a stepped paper slip, straight and as wide as the column it sits in, so a page of notes reads like a feed.
 import type { Rec } from '../../lib/content';
 import type { Feed } from '@lem/vault-core';
 import { renderRecord, renderText } from '../../lib/render';
 import { urlFor } from '../../lib/urls';
 import { fmtDate } from '../../lib/dates';
-import { restingAngle } from '../../lib/artwork';
 import { index } from '../../lib/content';
 import { photosOf } from '../../lib/photos';
 import Clip from '../art/Clip.astro';
@@ -15,8 +14,8 @@ import { slugOf } from '../../lib/urls';
 import type { Item } from '@lem/vault-core';
 // a note's photos sit under its words, like the card of a note that links to something: the first photo on lists,
 // all of them as a click-through gallery on the note's own page (`photos="gallery"`)
-interface Props { post: Rec<Feed>; angle?: boolean; link?: boolean; share?: boolean; photos?: 'first' | 'gallery' }
-const { post, angle = false, link = true, share = false, photos: photoMode = 'first' } = Astro.props;
+interface Props { post: Rec<Feed>; link?: boolean; share?: boolean; photos?: 'first' | 'gallery' }
+const { post, link = true, share = false, photos: photoMode = 'first' } = Astro.props;
 const idx = await index();
 // a note's photos come out of the text; the words are rendered on their own
 const cut = post.data.artwork?.treatment === 'cutout' && !!post.data.artwork?.clip;
@@ -39,7 +38,7 @@ const showCover = !gallery && !!coverSrc && !coverInBody;
 const hasTime = String(post.data.date).length > 10;
 const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'numeric' }) + (hasTime ? ' · ' + fmtDate(post.data.date, { hour: 'numeric', minute: '2-digit' }) : '');
 ---
-<article class={`feed-slip slip slip--fit ${link ? 'feed-slip--link' : ''} ${gallery ? `feed-slip--photos feed-slip--${photoMode}` : ''}`} style={angle ? `--angle:${restingAngle(post.data.id, 'text')}deg; transform: rotate(var(--angle))` : undefined}>
+<article class={`feed-slip slip ${link ? 'feed-slip--link' : ''} ${gallery ? `feed-slip--photos feed-slip--${photoMode}` : ''}`}>
   {showCover && <img class="feed-slip__img" src={coverSrc} width={(art!.clip ? art!.clip_size : art!.thumb_size)?.[0]} height={(art!.clip ? art!.clip_size : art!.thumb_size)?.[1]} alt={art!.alt ?? ''} loading="lazy" decoding="async" />}
   {post.data.title && <h3 class="feed-slip__title">{post.data.title}</h3>}
   {r.html.trim() && <div class="feed-slip__body prose" set:html={r.html} />}
@@ -67,21 +66,19 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
   </div>
 </article>
 <style>
-  .feed-slip { font-size: var(--step-0); }
+  .feed-slip { font-size: var(--step-0); width: 100%; box-sizing: border-box; }
   /* on the list the whole slip opens the note: the date's link stretches over it; links inside stay clickable */
   .feed-slip--link { position: relative; cursor: pointer; transition: transform var(--motion-fast) var(--ease-lift); }
   .feed-slip--link .feed-slip__meta a::after { content: ''; position: absolute; inset: 0; }
   .feed-slip--link :global(.feed-slip__body a), .feed-slip--link .feed-card { position: relative; z-index: 1; }
-  .feed-slip--link:hover { transform: rotate(var(--angle, 0deg)) translateY(-2px); }
+  .feed-slip--link:hover { transform: translateY(-2px); }
   .feed-slip--link:has(.feed-slip__meta a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
   .feed-slip__title { font-size: var(--step-1); margin-bottom: var(--space-2); }
-  /* photos sit under the words behind a hairline, like a linked thing's card; on the note's page the slip widens
-     so the gallery has room */
-  .feed-slip--photos { max-width: min(40ch, 100%); min-width: min(17rem, 100%); }
-  .feed-slip--gallery { width: min(40rem, 100%); max-width: min(40rem, 100%); }
+  /* photos sit under the words behind a hairline, like a linked thing's card */
   .feed-slip__photos { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--rule); }
   .feed-slip__photos--alone { margin-top: 0; padding-top: 0; border-top: 0; }
-  .feed-slip__photo { display: block; max-width: 100%; max-height: 380px; width: auto; height: auto; margin: 0 auto; }
+  /* in the feed the first photo spans the card; a very tall one is cropped to its middle, as feeds do */
+  .feed-slip__photo { display: block; width: 100%; height: auto; max-height: min(60vh, 520px); object-fit: cover; }
   .feed-slip--photos .feed-slip__body { font-family: var(--font-display); }
   .feed-slip__img { max-width: 100%; max-height: 320px; width: auto; margin: 0 auto var(--space-3); display: block; }
   .feed-slip__body { font-size: var(--step-0); line-height: 1.5; max-width: none; }

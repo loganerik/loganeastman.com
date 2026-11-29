@@ -39,7 +39,8 @@ const older = posts[i + 1];
 </Base>
 <style>
   .one { padding-top: var(--space-6); display: grid; gap: var(--space-4); justify-items: center; }
-  .one__note { width: 100%; display: grid; justify-items: center; }
+  /* the same column as the Notes feed, so a note looks the same on its own */
+  .one__note { width: min(100%, 36rem); }
   .pager { display: flex; gap: var(--space-4); margin-top: var(--space-5); }
   .pager a { text-decoration: none; }
 </style>

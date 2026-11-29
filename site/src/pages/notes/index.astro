@@ -1,6 +1,5 @@
 ---
 import Section from '../../layouts/Section.astro';
-import SectionGrid from '../../components/section/SectionGrid.astro';
 import FeedSlip from '../../components/section/FeedSlip.astro';
 import OwnerOnly from '../../components/private/OwnerOnly.astro';
 import InlineEdit from '../../components/private/editor/InlineEdit';
@@ -14,13 +13,18 @@ const posts = feedPosts(idx);
   {posts.length === 0 && <p class="muted">Quiet so far.</p>}
   <OwnerOnly><PrivateShelf client:only="preact" type="feed" /></OwnerOnly>
   <div data-shelf-static>
-  <SectionGrid variant="slips">
+  <ol class="notes-feed">
     {posts.map((p) => (
       <li>
-        <div data-article={p.data.id}><FeedSlip post={p} angle /></div>
+        <div data-article={p.data.id}><FeedSlip post={p} /></div>
         <OwnerOnly><InlineEdit client:only="preact" recordId={p.data.id} articleSelector={`[data-article="${p.data.id}"]`} title={p.data.title ?? p.body.replace(/[#>*_`\[\]!]/g, "").trim().slice(0, 40)} type="feed" /></OwnerOnly>
       </li>
     ))}
-  </SectionGrid>
+  </ol>
   </div>
 </Section>
+<style>
+  /* one straight column, newest first, like a feed: the next note always peeks in below, so you keep scrolling */
+  .notes-feed { list-style: none; margin: 0 auto; padding: 0; width: min(100%, 36rem); display: grid; gap: var(--space-3); }
+  .notes-feed > li { min-width: 0; }
+</style>
