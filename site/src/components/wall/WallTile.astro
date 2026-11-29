@@ -24,7 +24,7 @@ const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip
     ) : t.kind === 'thought' && t.shape === 'stepped' && !t.attached ? (
       <span class="clip clip--shape stepped tile__frame tile__frame--thought" aria-hidden="true"><span class="tile__text">{t.text}</span></span>
     ) : t.kind === 'thought' && t.attached ? (
-      <span class="tile__noted" aria-hidden="true"><Clip record={t.attached} context="wall" decorative sizes="(max-width: 600px) 50vw, 20vw" /><span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span></span>
+      <span class="tile__noted" aria-hidden="true">{t.text && <span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span>}<Clip record={t.attached} context="wall" decorative sizes="(max-width: 600px) 50vw, 20vw" /></span>
     ) : t.kind === 'thought' ? (
       <span class="clip clip--shape slip slip--fit tile__slip" aria-hidden="true"><span class="tile__text">{t.text}</span></span>
     ) : t.kind === 'queue' && t.shape === 'arch' ? (
@@ -39,7 +39,7 @@ const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip
     ) : t.kind === 'queue' ? (
       <span class={`clip clip--shape seal ${t.tone === 'green' ? 'seal--green' : 'seal--pink'} tile__seal`} aria-hidden="true"><span><Sunburst class="tile__seal-orn" width={48} /><span class="tile__seal-title">{t.title}</span></span></span>
     ) : t.kind === 'photo' && t.photos?.length ? (
-      <span class="tile__pile" aria-hidden="true"><span class="tile__photo" style={`--ar:${t.photos[0]!.ar.toFixed(4)}`}><img src={t.photos[0]!.thumb} width={t.photos[0]!.tw} height={t.photos[0]!.th} alt="" loading="lazy" decoding="async" /></span>{t.text && <span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span>}</span>
+      <span class="tile__noted tile__noted--photo" aria-hidden="true">{t.text && <span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span>}<span class="tile__photo" style={`--ar:${t.photos[0]!.ar.toFixed(4)}`}><img src={t.photos[0]!.thumb} width={t.photos[0]!.tw} height={t.photos[0]!.th} alt="" loading="lazy" decoding="async" /></span></span>
     ) : textOnly && t.shape === 'arch' ? (
       <span class="clip clip--shape tile__arch" aria-hidden="true"><span class="tile__arch-window"><Skyline /></span><span class="tile__arch-plate"><span class="tile__arch-title">{t.title}</span></span></span>
     ) : textOnly ? (

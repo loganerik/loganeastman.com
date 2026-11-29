@@ -87,7 +87,8 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
   // thoughts
   for (const p of idx.ofType<Feed>('feed').sort((a, b) => String(b.data.date).localeCompare(String(a.data.date))).slice(0, 20)) {
     // a post with a title and no body (older captures) shows its title; one with neither has nothing to show
-    const text = (p.body.replace(/[#>*_`\[\]!]/g, '').replace(/\s+/g, ' ').trim() || String(p.data.title ?? '').trim());
+    // embeds (photos, transclusions) are pictures, not words: they never show as text on a tile
+    const text = (p.body.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/[#>*_`\[\]!]/g, '').replace(/\s+/g, ' ').trim() || String(p.data.title ?? '').trim());
     // a note's photos (embedded in its text, or its cover) make it a picture tile; the words go on a slip across it
     const cutCover = p.data.artwork?.treatment === 'cutout' && !!p.data.artwork?.clip;
     const photos = cutCover ? [] : photosOf(p, idx).photos;

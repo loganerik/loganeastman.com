@@ -9,14 +9,16 @@ import { restingAngle } from '../../lib/artwork';
 import { index } from '../../lib/content';
 import { photosOf } from '../../lib/photos';
 import Clip from '../art/Clip.astro';
+import Gallery from '../art/Gallery.astro';
 import ShareBar from '../site/ShareBar.astro';
 import { slugOf } from '../../lib/urls';
 import type { Item } from '@lem/vault-core';
-// `photos: false` leaves the pictures out (the note's own page lays them out large above the slip)
-interface Props { post: Rec<Feed>; angle?: boolean; link?: boolean; share?: boolean; photos?: boolean }
-const { post, angle = false, link = true, share = false, photos: withPhotos = true } = Astro.props;
+// a note's photos sit under its words, like the card of a note that links to something: the first photo on lists,
+// all of them as a click-through gallery on the note's own page (`photos="gallery"`)
+interface Props { post: Rec<Feed>; angle?: boolean; link?: boolean; share?: boolean; photos?: 'first' | 'gallery' }
+const { post, angle = false, link = true, share = false, photos: photoMode = 'first' } = Astro.props;
 const idx = await index();
-// a note's photos come out of the text and are shown as prints; the words are rendered on their own
+// a note's photos come out of the text; the words are rendered on their own
 const cut = post.data.artwork?.treatment === 'cutout' && !!post.data.artwork?.clip;
 const split = photosOf(post, idx);
 const gallery = !cut && split.photos.length > 0;
@@ -37,11 +39,17 @@ const showCover = !gallery && !!coverSrc && !coverInBody;
 const hasTime = String(post.data.date).length > 10;
 const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'numeric' }) + (hasTime ? ' · ' + fmtDate(post.data.date, { hour: 'numeric', minute: '2-digit' }) : '');
 ---
-<article class={`feed-slip slip slip--fit ${link ? 'feed-slip--link' : ''} ${gallery && withPhotos ? 'feed-slip--photos' : ''}`} style={angle ? `--angle:${restingAngle(post.data.id, 'text')}deg; transform: rotate(var(--angle))` : undefined}>
-  {gallery && withPhotos && <img class="feed-slip__photo" src={split.photos[0]!.thumb} width={split.photos[0]!.tw} height={split.photos[0]!.th} alt={split.photos[0]!.alt} loading="lazy" decoding="async" />}
+<article class={`feed-slip slip slip--fit ${link ? 'feed-slip--link' : ''} ${gallery ? `feed-slip--photos feed-slip--${photoMode}` : ''}`} style={angle ? `--angle:${restingAngle(post.data.id, 'text')}deg; transform: rotate(var(--angle))` : undefined}>
   {showCover && <img class="feed-slip__img" src={coverSrc} width={(art!.clip ? art!.clip_size : art!.thumb_size)?.[0]} height={(art!.clip ? art!.clip_size : art!.thumb_size)?.[1]} alt={art!.alt ?? ''} loading="lazy" decoding="async" />}
   {post.data.title && <h3 class="feed-slip__title">{post.data.title}</h3>}
   {r.html.trim() && <div class="feed-slip__body prose" set:html={r.html} />}
+  {gallery && (
+    <div class={`feed-slip__photos ${r.html.trim() || post.data.title ? '' : 'feed-slip__photos--alone'}`}>
+      {photoMode === 'gallery'
+        ? <Gallery photos={split.photos} seed={post.data.id} />
+        : <img class="feed-slip__photo" src={split.photos[0]!.thumb} width={split.photos[0]!.tw} height={split.photos[0]!.th} alt={split.photos[0]!.alt} loading="lazy" decoding="async" />}
+    </div>
+  )}
   {att && (
     <a class="feed-card" href={attHref} {...(attExternal ? { rel: 'noopener', target: '_blank' } : {})}>
       {attArt && <span class="feed-card__art"><Clip record={att} context="list" decorative sizes="(max-width: 600px) 70vw, 280px" /></span>}
@@ -67,9 +75,13 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
   .feed-slip--link:hover { transform: rotate(var(--angle, 0deg)) translateY(-2px); }
   .feed-slip--link:has(.feed-slip__meta a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
   .feed-slip__title { font-size: var(--step-1); margin-bottom: var(--space-2); }
-  /* a note with photos leads with its first photo, plain; the rest are on the note's page */
+  /* photos sit under the words behind a hairline, like a linked thing's card; on the note's page the slip widens
+     so the gallery has room */
   .feed-slip--photos { max-width: min(40ch, 100%); min-width: min(17rem, 100%); }
-  .feed-slip__photo { display: block; width: 100%; height: auto; max-height: 420px; object-fit: cover; margin: 0 0 var(--space-3); }
+  .feed-slip--gallery { width: min(40rem, 100%); max-width: min(40rem, 100%); }
+  .feed-slip__photos { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--rule); }
+  .feed-slip__photos--alone { margin-top: 0; padding-top: 0; border-top: 0; }
+  .feed-slip__photo { display: block; max-width: 100%; max-height: 380px; width: auto; height: auto; margin: 0 auto; }
   .feed-slip--photos .feed-slip__body { font-family: var(--font-display); }
   .feed-slip__img { max-width: 100%; max-height: 320px; width: auto; margin: 0 auto var(--space-3); display: block; }
   .feed-slip__body { font-size: var(--step-0); line-height: 1.5; max-width: none; }
