@@ -12,7 +12,7 @@ interface Props { e: ResolvedEntry; showArt?: boolean; index?: number; complete?
 const { e, showArt = true, index, complete, doneList = false, review } = Astro.props;
 const href = urlFor(e.item);
 const d = e.item.data as typeof e.item.data & { brand?: string; subtype?: string; price?: number; currency?: string; details?: string; category?: string };
-const isProduct = d.kind === 'product' || d.kind === 'link';
+const isProduct = d.kind === 'product';
 const credit = d.director?.join(', ') ?? d.authors?.join(', ') ?? d.artist ?? d.brand ?? d.site_name ?? '';
 const priceText = isProduct || d.price != null ? fmtPrice(d.price, d.currency) : '';
 const host = hostOf(d.url);
