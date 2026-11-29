@@ -37,28 +37,3 @@ export function photosOf(rec: VaultRecord, idx: VaultIndex): { photos: Photo[]; 
   }
   return { photos, text };
 }
-
-/** Rows for a justified layout: each row's photos share one height, so wide and tall pictures sit together. */
-export function rowsOf(photos: Photo[]): Photo[][] {
-  const n = photos.length;
-  if (n <= 2) return [photos];
-  if (n === 3) return photos[0]!.ar >= 1.2 ? [[photos[0]!], photos.slice(1)] : [photos];
-  const rows: Photo[][] = [];
-  let i = 0;
-  // two or three to a row, by how wide they are together; never leave one alone at the end
-  while (i < n) {
-    const left = n - i;
-    const take = left === 4 ? 2 : left <= 3 ? left : (photos[i]!.ar + photos[i + 1]!.ar + photos[i + 2]!.ar) > 3.4 ? 2 : 3;
-    rows.push(photos.slice(i, i + take));
-    i += take;
-  }
-  return rows;
-}
-
-/** A small, steady tilt per picture so the prints look laid down by hand, the same on every build. */
-export function tilt(seed: string, i: number, max = 1.6): number {
-  let h = 2166136261;
-  for (const c of seed + ':' + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  const u = ((h >>> 0) % 10000) / 10000;
-  return Math.round((u * 2 - 1) * max * 4) / 4;
-}

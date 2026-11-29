@@ -11,7 +11,7 @@ import { urlFor, slugOf } from '../../lib/urls';
 import BackLink from '../../components/site/BackLink.astro';
 import { plain } from '../../lib/share/data';
 import { photosOf } from '../../lib/photos';
-import Prints from '../../components/art/Prints.astro';
+import Gallery from '../../components/art/Gallery.astro';
 import type { Feed } from '@lem/vault-core';
 export async function getStaticPaths() {
   const idx = await index();
@@ -32,7 +32,7 @@ const older = posts[i + 1];
 <Base title={post.data.title ?? plain(post.body).slice(0, 70)} description={about?.public ? `${plain(post.body)} · ${(about.data as { title?: string }).title ?? ''}` : r.excerpt} type="article" image={`/og/notes/${slugOf(post)}.png`} minimal>
   <div class="wrap one">
     <div data-article class={split.photos.length && !cut ? 'one__photos' : undefined}>
-      {split.photos.length > 0 && !cut && <Prints photos={split.photos} seed={post.data.id} mode="page" />}
+      {split.photos.length > 0 && !cut && <Gallery photos={split.photos} seed={post.data.id} />}
       <FeedSlip post={post} link={false} share photos={false} />
     </div>
     {about?.public && about.type !== 'item' && <p class="mono muted">About <a href={urlFor(about)}>{(about.data as { title?: string }).title}</a></p>}

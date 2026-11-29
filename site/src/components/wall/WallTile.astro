@@ -1,7 +1,6 @@
 ---
 import type { WallTile } from '../../lib/wall/candidates';
 import Clip from '../art/Clip.astro';
-import Prints from '../art/Prints.astro';
 import { placementFor } from '../../lib/wall/arrange';
 import Sunburst from '../forms/Sunburst.astro';
 import Skyline from '../forms/Skyline.astro';
@@ -40,7 +39,7 @@ const reviewArt = t.kind === 'review' && !!((t.record.data as { artwork?: { clip
     ) : t.kind === 'queue' ? (
       <span class={`clip clip--shape seal ${t.tone === 'green' ? 'seal--green' : 'seal--pink'} tile__seal`} aria-hidden="true"><span><Sunburst class="tile__seal-orn" width={48} /><span class="tile__seal-title">{t.title}</span></span></span>
     ) : t.kind === 'photo' && t.photos?.length ? (
-      <span class="tile__pile" aria-hidden="true"><Prints photos={t.photos} seed={t.id} mode="stack" />{t.text && <span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span>}</span>
+      <span class="tile__pile" aria-hidden="true"><span class="tile__photo" style={`--ar:${t.photos[0]!.ar.toFixed(4)}`}><img src={t.photos[0]!.thumb} width={t.photos[0]!.tw} height={t.photos[0]!.th} alt="" loading="lazy" decoding="async" /></span>{t.text && <span class="slip slip--fit tile__noted-slip"><span class="tile__text">{t.text}</span></span>}</span>
     ) : textOnly && t.shape === 'arch' ? (
       <span class="clip clip--shape tile__arch" aria-hidden="true"><span class="tile__arch-window"><Skyline /></span><span class="tile__arch-plate"><span class="tile__arch-title">{t.title}</span></span></span>
     ) : textOnly ? (

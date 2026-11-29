@@ -9,7 +9,6 @@ import { restingAngle } from '../../lib/artwork';
 import { index } from '../../lib/content';
 import { photosOf } from '../../lib/photos';
 import Clip from '../art/Clip.astro';
-import Prints from '../art/Prints.astro';
 import ShareBar from '../site/ShareBar.astro';
 import { slugOf } from '../../lib/urls';
 import type { Item } from '@lem/vault-core';
@@ -39,7 +38,7 @@ const hasTime = String(post.data.date).length > 10;
 const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'numeric' }) + (hasTime ? ' · ' + fmtDate(post.data.date, { hour: 'numeric', minute: '2-digit' }) : '');
 ---
 <article class={`feed-slip slip slip--fit ${link ? 'feed-slip--link' : ''} ${gallery && withPhotos ? 'feed-slip--photos' : ''}`} style={angle ? `--angle:${restingAngle(post.data.id, 'text')}deg; transform: rotate(var(--angle))` : undefined}>
-  {gallery && withPhotos && <Prints photos={split.photos} seed={post.data.id} mode="stack" title={post.data.title ?? split.text.slice(0, 80)} />}
+  {gallery && withPhotos && <img class="feed-slip__photo" src={split.photos[0]!.thumb} width={split.photos[0]!.tw} height={split.photos[0]!.th} alt={split.photos[0]!.alt} loading="lazy" decoding="async" />}
   {showCover && <img class="feed-slip__img" src={coverSrc} width={(art!.clip ? art!.clip_size : art!.thumb_size)?.[0]} height={(art!.clip ? art!.clip_size : art!.thumb_size)?.[1]} alt={art!.alt ?? ''} loading="lazy" decoding="async" />}
   {post.data.title && <h3 class="feed-slip__title">{post.data.title}</h3>}
   {r.html.trim() && <div class="feed-slip__body prose" set:html={r.html} />}
@@ -68,8 +67,9 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
   .feed-slip--link:hover { transform: rotate(var(--angle, 0deg)) translateY(-2px); }
   .feed-slip--link:has(.feed-slip__meta a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
   .feed-slip__title { font-size: var(--step-1); margin-bottom: var(--space-2); }
-  /* a note with photos gets a little more room so the pile of prints can breathe */
+  /* a note with photos leads with its first photo, plain; the rest are on the note's page */
   .feed-slip--photos { max-width: min(40ch, 100%); min-width: min(17rem, 100%); }
+  .feed-slip__photo { display: block; width: 100%; height: auto; max-height: 420px; object-fit: cover; margin: 0 0 var(--space-3); }
   .feed-slip--photos .feed-slip__body { font-family: var(--font-display); }
   .feed-slip__img { max-width: 100%; max-height: 320px; width: auto; margin: 0 auto var(--space-3); display: block; }
   .feed-slip__body { font-size: var(--step-0); line-height: 1.5; max-width: none; }
