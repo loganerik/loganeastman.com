@@ -20,6 +20,8 @@ questions.post('/api/questions/:id/answer', requireOwner, async (c) => {
     const m = /\[(tmdb|openlibrary|musicbrainz):([^:\]]+):(movie|tv|book|album)\]/.exec(answer);
     const url = m ? (m[1] === 'tmdb' ? `https://www.themoviedb.org/${m[3]}/${m[2]}` : m[1] === 'openlibrary' ? `https://openlibrary.org/works/${m[2]}` : `https://musicbrainz.org/release-group/${m[2]}`) : null;
     if (url) await run(c.env.DB, "UPDATE captures SET url = ?, status = 'queued', error = NULL, updated_at = ? WHERE id = ?", url, now(), q.capture_id);
+    // a one-word kind ("book", "thought") only steers the pipeline; a sentence can also stand in for an empty why
+    else if (/^(film|tv|series|book|album|product|thing|place|link|thought|note)$/i.test(answer.trim())) await run(c.env.DB, "UPDATE captures SET text = COALESCE(text, '') || ' ' || ?, status = 'queued', error = NULL, updated_at = ? WHERE id = ?", `Owner answered: ${answer.trim().toLowerCase()}`, now(), q.capture_id);
     else await run(c.env.DB, "UPDATE captures SET why = CASE WHEN why = '' THEN ? ELSE why END, text = COALESCE(text, '') || ' ' || ?, status = 'queued', error = NULL, updated_at = ? WHERE id = ?", answer, `Owner answered: ${answer}`, now(), q.capture_id);
     await run(c.env.DB, 'DELETE FROM job_steps WHERE job_id IN (SELECT id FROM jobs WHERE idempotency_key = ?)', `organize:${q.capture_id}`);
     await run(c.env.DB, "UPDATE jobs SET status = 'pending', attempts = 0, next_run_at = ?, lease_until = NULL, updated_at = ? WHERE idempotency_key = ?", now(), now(), `organize:${q.capture_id}`);

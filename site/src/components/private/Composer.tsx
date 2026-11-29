@@ -12,13 +12,15 @@ import Editor from './editor/Editor';
 import { toast } from './ui/toast';
 import { extractMentions, ensurePeople } from './editor/mentions';
 
-type Kind = 'feed' | 'writing' | 'review' | 'list' | 'list-entry' | 'item' | 'person';
-const KINDS: Array<[Kind, string]> = [['feed', 'Note'], ['writing', 'Piece'], ['review', 'Review'], ['list', 'List'], ['list-entry', 'On a list'], ['item', 'Thing'], ['person', 'Person']];
+// "Anything" is the default from the home page's +: paste a link, write a thought, add photos, and the AI works out
+// what it is and where it goes; whatever it cannot place waits in the private inbox with a question.
+type Kind = 'auto' | 'feed' | 'writing' | 'review' | 'list' | 'list-entry' | 'item' | 'person';
+const KINDS: Array<[Kind, string]> = [['auto', 'Anything'], ['feed', 'Note'], ['writing', 'Piece'], ['review', 'Review'], ['list', 'List'], ['list-entry', 'On a list'], ['item', 'Thing'], ['person', 'Person']];
 export interface Preset { mode?: string; list?: string; collection?: string; item?: string; itemKind?: string; itemTitle?: string; listTitle?: string }
 type Intent = '' | 'writing' | 'feed' | 'list' | 'review' | 'item';
 
 export default function Composer({ preset, page = false }: { preset?: Preset; page?: boolean }) {
-  const presetKind = (): Kind => preset?.mode === 'piece' ? 'writing' : preset?.mode === 'thought' ? 'feed' : preset?.mode === 'entry' ? 'list-entry' : preset?.mode === 'list' ? 'list' : preset?.mode === 'review' ? 'review' : 'feed';
+  const presetKind = (): Kind => preset?.mode === 'piece' ? 'writing' : preset?.mode === 'thought' ? 'feed' : preset?.mode === 'entry' ? 'list-entry' : preset?.mode === 'list' ? 'list' : preset?.mode === 'review' ? 'review' : 'auto';
   const [open, setOpen] = useState(page);
   const [kind, setKind] = useState<Kind>(presetKind());
   const [text, setText] = useState('');
@@ -44,8 +46,9 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
   const [lookup, setLookup] = useState(true); // a new Thing: let the agent fill in the facts instead of saving bare
   const freshNow = picks ? fresh : null;
   const url = freshNow?.url || (text.match(/https?:\/\/\S+/)?.[0] ?? '');
-  const capture = !!url || photos.length > 0 || !!freshNow || (kind === 'item' && lookup);
-  const captureIntent: Intent = onList ? 'list' : kind === 'review' ? 'review' : kind === 'item' ? 'item' : intent;
+  const auto = kind === 'auto';
+  const capture = auto || !!url || photos.length > 0 || !!freshNow || (kind === 'item' && lookup);
+  const captureIntent: Intent = onList ? 'list' : kind === 'review' ? 'review' : kind === 'item' ? 'item' : auto ? '' : intent;
 
   const show = (k?: Kind, p?: Partial<Preset>) => {
     if (k) setKind(k);
@@ -81,20 +84,26 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
     const allPeople = [...new Set([...people, ...m.people])];
     const allTags = [...new Set([...tags, ...m.tags])];
     if (capture && kind === 'item' && !url && !photos.length && !String(fm.title ?? '').trim()) { setStatus('Give it a name or paste a link.'); return; }
+    if (auto && !m.body && !photos.length) { setStatus('Write something, paste a link, or add a photo.'); return; }
     if (capture) {
       setBusy(true); setStatus('Sending…');
       try {
         if (photos.length) {
-          for (const f of photos) {
-            const fd = new FormData(); fd.append('file', f); fd.append('title', m.body.slice(0, 80) || f.name.replace(/\.[^.]+$/, '')); fd.append('why', m.body); fd.append('visibility', priv ? 'private' : 'public');
-            const r = await fetch('/api/photos', { method: 'POST', body: fd, credentials: 'include' });
-            if (!r.ok) throw new Error((await r.json().catch(() => ({})) as { error?: string }).error ?? `${r.status}`);
-          }
-          toast(`${photos.length} photo${photos.length > 1 ? 's' : ''} saved · approve for the wall from the editor`);
+          // photos make one note that holds all of them (shown whole, never redrawn); the text is the note's words
+          if (allPeople.length) await ensurePeople(allPeople);
+          const fd = new FormData();
+          for (const f of photos) fd.append('files', f);
+          fd.append('text', m.body); fd.append('visibility', priv ? 'private' : 'public');
+          if (allPeople.length) fd.append('people', allPeople.join('\n'));
+          if (allTags.length) fd.append('tags', allTags.join('\n'));
+          const r = await fetch('/api/notes', { method: 'POST', body: fd, credentials: 'include' });
+          const j = (await r.json().catch(() => ({}))) as { error?: string; id?: string };
+          if (!r.ok) throw new Error(j.error ?? `${r.status}`);
+          toast(`Posted with ${photos.length} photo${photos.length > 1 ? 's' : ''} · live in a couple of minutes`, { action: 'Open', onAction: () => { location.href = `/private/edit/?id=${j.id}`; } });
         } else {
           const why = m.body.replace(url, '').trim();
           await api('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url: url || undefined, title: freshNow?.title ?? (kind === 'item' ? String(fm.title ?? '').trim() || undefined : undefined), why, intent: captureIntent, list_hint: listHint || undefined, visibility: priv ? 'private' : 'public', people: allPeople, tags: allTags }) });
-          toast('Sent · the agent identifies it and files it; watch the inbox', { action: 'Inbox', onAction: () => { location.href = '/private/'; } });
+          toast(auto ? 'Sent · the AI works out what it is and files it; anything unclear waits in your inbox' : 'Sent · the agent identifies it and files it; watch the inbox', { action: 'Inbox', onAction: () => { location.href = '/private/?tab=inbox'; } });
         }
         close();
       } catch (e) { setStatus(`Not sent: ${(e as Error).message}`); }
@@ -150,9 +159,10 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
                 : <><RecordPicker type="item" placeholder="A title, or paste a link…" onChange={setItem} onNew={(q) => setFresh(/^https?:\/\//.test(q) ? { url: q } : { title: q })} /><span class="field__hint mono muted">Not on the site yet? Type its name or paste a link and the AI adds it.</span></>}</div>
             </div>
           )}
-          <textarea ref={box} class="composer__box" rows={kind === 'feed' ? 5 : 3} value={text} placeholder={kind === 'feed' ? 'What is on your mind? A link or a photo here gets captured and filed.' : kind === 'list-entry' ? 'Why it is on the list (optional)' : kind === 'review' ? 'What you thought' : 'Start writing…'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+          <textarea ref={box} class="composer__box" rows={kind === 'feed' || auto ? 5 : 3} value={text} placeholder={auto ? 'Paste a link, write a thought, or add photos. The AI works out what it is (a book, a film, a thing, a note) and where it goes; anything it cannot place waits in your inbox.' : kind === 'feed' ? 'What is on your mind? A link or a photo here gets captured and filed.' : kind === 'list-entry' ? 'Why it is on the list (optional)' : kind === 'review' ? 'What you thought' : 'Start writing…'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
             onPaste={(e) => { const files = [...(e.clipboardData?.files ?? [])].filter((f) => /^image\//.test(f.type)); if (files.length) { e.preventDefault(); setPhotos((p) => [...p, ...files]); } }} />
-          {capture && !picks && kind !== 'item' ? (
+          {auto && <p class="mono muted composer__hint">{photos.length ? 'Photos become one note that holds all of them, shown as shot.' : url ? 'A link is looked up: a book, film or album gets its facts and cover and goes on its list; a shop page becomes a thing; anything else, a note.' : 'Words alone become a note; a title you type is looked up too.'}</p>}
+          {capture && !picks && kind !== 'item' && !auto && !photos.length ? (
             <div class="fields">
               <div class="chips"><span class="mono muted">File as</span>{([['', 'Let the agent decide'], ['list', 'A list'], ['feed', 'Note'], ['review', 'Review'], ['writing', 'Piece']] as Array<[Intent, string]>).map(([v, l]) => <button type="button" class="chip chip--small" aria-pressed={intent === v} onClick={() => setIntent(v)}>{l}</button>)}
                 {intent === 'list' && lists.length > 0 && <select class="sheet__select" value={listHint} onChange={(e) => setListHint((e.target as HTMLSelectElement).value)} aria-label="Which list"><option value="">Agent picks the list</option>{lists.map((l) => <option value={l.path.split('/').pop()!}>{l.title ?? l.path}</option>)}</select>}
@@ -178,7 +188,7 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
             </span>
             <span class="mono muted sheet__status">{status}</span>
             {!capture && (kind === 'writing' || kind === 'review') && <button type="button" class="btn" disabled={busy} onClick={() => submit(true)}>Save &amp; keep writing</button>}
-            <button type="button" class="btn btn--solid" disabled={busy} onClick={() => submit(false)}>{capture ? (photos.length ? 'Save photos' : 'Send to AI') : kind === 'feed' ? 'Post' : 'Save'}</button>
+            <button type="button" class="btn btn--solid" disabled={busy} onClick={() => submit(false)}>{capture ? (photos.length ? 'Post' : auto ? 'Send' : 'Send to AI') : kind === 'feed' ? 'Post' : 'Save'}</button>
           </div>
         </>
       )}

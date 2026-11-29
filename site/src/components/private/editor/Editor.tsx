@@ -158,13 +158,38 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
       const newPeople = extractMentions(bodyRef.current).people.filter((p) => !peopleFromRelated(fm.related).includes(p));
       if (newPeople.length) await ensurePeople(newPeople);
       if (merged.tags !== fm.tags || merged.related !== fm.related) setFm((f) => ({ ...f, tags: merged.tags, related: merged.related }));
-      const r = await api<{ sha: string; status: string }>(`/api/records/${rec.id}`, { method: 'PUT', body: JSON.stringify({ frontmatter: merged, body: bodyRef.current, base_sha: override?.baseSha ?? sha ?? undefined }) });
+      const r = await api<{ sha: string; status: string; path?: string }>(`/api/records/${rec.id}`, { method: 'PUT', body: JSON.stringify({ frontmatter: merged, body: bodyRef.current, base_sha: override?.baseSha ?? sha ?? undefined }) });
       setSha(r.sha); setDirty(false); setConflict(null); setSavedOnce(true); await clearDraft(rec.id);
-      setStatus(r.status === 'skipped' ? 'No changes' : `Saved ${new Date().toLocaleTimeString()} · live in a couple of minutes`);
+      if (r.path && r.path !== rec.path) setRec({ ...rec, path: r.path }); // the kind changed: the file moved folders
+      setStatus(r.status === 'skipped' ? 'No changes' : r.status === 'moved' ? `Saved · now a ${humanKind({ type: 'item', kind: String(merged.kind) }).toLowerCase()}` : `Saved ${new Date().toLocaleTimeString()} · live in a couple of minutes`);
+      return true;
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { setConflict(e.body as never); setStatus('Changed elsewhere since you opened it'); }
       else setStatus(`Not saved: ${(e as Error).message}`);
+      return false;
     }
+  }
+
+  /** Re-read the record after something else wrote to it (a lookup filled in facts and a cover). */
+  async function reload() {
+    if (!rec) return;
+    const r = await api<Loaded>(`/api/records/${rec.id}`);
+    setRec(r); setFm(r.frontmatter); setSha(r.sha); setArtwork((r.frontmatter.artwork as Record<string, unknown>) ?? null); setDoc(r.body); setDirty(false);
+  }
+
+  // Look it up: the catalogue (Open Library, TMDB, MusicBrainz) fills in the facts, the real title and the cover
+  const [candidates, setCandidates] = useState<Array<{ id: string; title: string; year?: number; creator?: string }>>([]);
+  async function lookup(choose?: string) {
+    if (!rec) return;
+    if (dirty && !(await save())) return;
+    setStatus('Looking it up…'); setCandidates([]);
+    try {
+      const r = await api<{ result: { status: string; candidates?: typeof candidates; tidied?: boolean } }>('/api/tools/item_identify', { method: 'POST', body: JSON.stringify({ record_id: rec.id, choose }) });
+      if (r.result.status === 'identified') { await reload(); setStatus('Found it · facts filled in; the cover follows in a minute'); }
+      else if (r.result.status === 'ambiguous') { setCandidates(r.result.candidates ?? []); setStatus('A few matches · pick one'); }
+      else if (r.result.tidied) { await reload(); setStatus('Not in the catalogue · title and author tidied from the page'); }
+      else setStatus('Not found in the catalogue · check the title and author, then try again');
+    } catch (e) { setStatus(`Lookup failed: ${(e as Error).message}`); }
   }
 
   if (!rec) return <p class="muted">{status || 'Loading…'}</p>;
@@ -233,6 +258,13 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
         <form class="fields fields--2 editor__fields" onSubmit={(e) => { e.preventDefault(); save(); }}>
           {fields.essentials.filter((f) => f.key !== 'title' && f.key !== 'name').map((f) => <FieldRow key={f.key} f={f} fm={fm} onChange={setField} />)}
         </form>
+      )}
+      {rec.type === 'item' && ['book', 'film', 'tv', 'album'].includes(String(fm.kind)) && (
+        <div class="chips editor__lookup">
+          <button type="button" class="btn btn--small" onClick={() => lookup()}>{dirty ? 'Save & look it up' : 'Look it up'}</button>
+          <span class="mono muted">{fm.kind === 'book' ? 'Open Library' : fm.kind === 'album' ? 'MusicBrainz' : 'TMDB'} fills in the title, {fm.kind === 'book' ? 'author' : fm.kind === 'album' ? 'artist' : 'credits'} and cover</span>
+          {candidates.map((c) => <button type="button" class="chip chip--small" key={c.id} onClick={() => lookup(c.id)}>{c.title}{c.creator ? ` — ${c.creator}` : ''}{c.year ? ` (${c.year})` : ''}</button>)}
+        </div>
       )}
       {fields.more.length > 0 && (
         <details class="more editor__more">

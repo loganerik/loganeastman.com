@@ -59,7 +59,7 @@ const identity: Identity = {
     product: { route: 'things', label: 'Thing', plural: 'Things', treatment: 'cutout' },
     place: { route: 'places', label: 'Place', plural: 'Places', treatment: 'cutout' },
     link: { route: 'links', label: 'Link', plural: 'Links', treatment: 'typeset' },
-    photo: { route: 'photos', label: 'Photo', plural: 'Photos', treatment: 'cutout' },
+    photo: { route: 'photos', label: 'Photo', plural: 'Photos', treatment: 'paper' },
   },
   // The wall takes stock of everything, then deals: every list (seal + a few of its things, rotating daily), a healthy
   // share of writing and thoughts, photos and reviews, and a pet between every couple of tiles. It grows with the site.

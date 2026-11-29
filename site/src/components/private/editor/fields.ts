@@ -46,8 +46,10 @@ export function fieldsFor(type: string, cfg: Config | null, kind?: string): Fiel
         product: [{ key: 'brand', label: 'Brand', kind: 'text' }, { key: 'price', label: 'Price (USD)', kind: 'number' }],
         place: [{ key: 'url', label: 'Website', kind: 'text' }], link: [{ key: 'url', label: 'Address', kind: 'text' }], photo: [],
       };
+      // what it is comes first: a link the AI misread as a link can be made a book here, then looked up
+      const kindF: Field = { key: 'kind', label: 'What it is', kind: 'select', options: Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label })), hint: k === 'link' ? 'Not a link? Change it to a book, film or album and the file moves with it' : undefined };
       return {
-        essentials: [{ key: 'title', label: KIND_LABELS[k] ? `${KIND_LABELS[k]} title` : 'Title', kind: 'text' }, ...(byKind[k] ?? [])],
+        essentials: [{ key: 'title', label: KIND_LABELS[k] ? `${KIND_LABELS[k]} title` : 'Title', kind: 'text' }, kindF, ...(byKind[k] ?? [])],
         more: [...(k === 'product' ? [{ key: 'category', label: 'Category', kind: 'text' as const }, { key: 'subtype', label: 'Type', kind: 'text' as const, placeholder: 'Socks, T-shirts…' }, { key: 'details', label: 'Size, colour', kind: 'text' as const }, { key: 'url', label: 'Shop link', kind: 'text' as const }] : []), { key: 'finished', label: 'Finished on', kind: 'date' }, vis, tagsF, peopleF, slugF],
       };
     }

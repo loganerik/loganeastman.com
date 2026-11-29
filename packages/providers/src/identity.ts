@@ -21,7 +21,36 @@ export function hintFromUrl(url: string): UrlHint | null {
   if (host === 'open.spotify.com' && (m = /\/album\/([A-Za-z0-9]+)/.exec(p))) return { provider: 'spotify', external_id: m[1]!, kind: 'album' };
   if (host.endsWith('bandcamp.com') && (m = /^\/album\/([^/]+)/.exec(p))) return { provider: 'bandcamp', external_id: `${host}/${m[1]}`, kind: 'album' };
   if ((m = /\b(97[89]\d{10})\b/.exec(u.toString()))) return { provider: 'isbn', external_id: m[1]!, kind: 'book' };
+  // Amazon's /dp/<ASIN>: a book's ASIN is its ISBN-10 (an ASIN that starts with a letter is some other product)
+  if (/(^|\.)amazon\.[a-z.]+$/.test(host) && (m = /\/dp\/(\d{9}[\dX])(?:[/?]|$)/i.exec(p))) return { provider: 'isbn', external_id: m[1]!.toUpperCase(), kind: 'book' };
   return null;
+}
+
+/** An ISBN-13 printed anywhere in a page's title, description or structured data (Amazon puts it in the title). */
+export function isbnIn(...texts: Array<string | undefined | null>): string | null {
+  for (const t of texts) {
+    const m = t ? /\b(97[89][-\s]?\d{1,5}[-\s]?\d{1,7}[-\s]?\d{1,7}[-\s]?\d)\b/.exec(t) : null;
+    if (m) { const digits = m[1]!.replace(/[-\s]/g, ''); if (digits.length === 13) return digits; }
+  }
+  return null;
+}
+
+/** "Murder in Paris '68: A True Story: Chisholm, Edward: 9798897102181: Amazon.com: Books" → title + author.
+ *  Shop titles chain the title, the author as "Last, First", the ISBN and the shop name with ": ". */
+export function bookTitleFrom(pageTitle: string | undefined): { title: string; creator?: string } | null {
+  if (!pageTitle) return null;
+  const parts = pageTitle.split(/:\s+/).map((s) => s.trim()).filter(Boolean);
+  const stop = parts.findIndex((s, i) => i > 0 && (/^\d[\d-]{8,}[\dX]$/i.test(s) || /^amazon|^books$|^bookshop|^barnes|^waterstones|^abebooks|^thriftbooks/i.test(s)));
+  const kept = stop > 0 ? parts.slice(0, stop) : parts;
+  let creator: string | undefined;
+  const last = kept[kept.length - 1];
+  if (kept.length > 1 && last && /^[A-Z][^:]{1,40},\s*[A-Z][^:]{0,40}$/.test(last) && last.split(/\s+/).length <= 5) {
+    const [surname, given] = last.split(/,\s*/);
+    creator = `${given} ${surname}`.trim();
+    kept.pop();
+  }
+  const title = kept.join(': ').split(/\s[|·•–—]\s/)[0]!.trim();
+  return title ? { title, creator } : null;
 }
 
 export function normalizeTitle(s: string): string {

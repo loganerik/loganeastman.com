@@ -8,11 +8,12 @@ import { vaultCommit } from '../do/VaultWriter';
 
 export interface ClipJob { record_path: string | null; media_id: string; provider: 'replicate' | 'openai' | 'local'; params?: Record<string, unknown> } // params.mode: 'cutout' (default) | 'trim' (crop white margins, covers)
 
-/** Which eraser does a cutout: Replicate when configured, else OpenAI's image model, else the Mac. Trims are always the Mac. */
+/** Which eraser does a cutout: Replicate (a matting model: the picture stays as shot) when configured, else the Mac
+ *  (Apple Vision). OpenAI's image model redraws the subject, so it is never picked on its own; it only runs when a
+ *  regenerate request names it. Trims are always the Mac. */
 export function clipProvider(env: Env, mode?: string): 'replicate' | 'openai' | 'local' {
   if (mode === 'trim') return 'local';
   if (env.REPLICATE_TOKEN) return 'replicate';
-  if (env.OPENAI_API_KEY) return 'openai';
   return 'local';
 }
 

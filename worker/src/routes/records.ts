@@ -9,7 +9,7 @@ import { afterWrite, afterDelete } from './publish';
 import { vaultFor } from '../vault/github';
 import { vaultCommit } from '../do/VaultWriter';
 import { indexFile } from './github';
-import { parseNote, serializeNote, validateRecord, siteConfigSchema, collectionsConfigSchema, listTypesConfigSchema, newId, slugify, itemSlug, datedSlug, itemPath, listPath, listEntryPath, feedPath, reviewPath, writingPath, normalizeTarget, conflictSides, resolveConflict, parseConflict, hasConflictMarkers, type ItemKind } from '@lem/vault-core';
+import { parseNote, serializeNote, validateRecord, siteConfigSchema, collectionsConfigSchema, listTypesConfigSchema, newId, slugify, itemSlug, datedSlug, itemPath, listPath, listEntryPath, feedPath, reviewPath, writingPath, normalizeTarget, conflictSides, resolveConflict, parseConflict, hasConflictMarkers, ITEM_KINDS, type ItemKind } from '@lem/vault-core';
 import { loadVaultConfig } from '../vault/config';
 
 export const records = new Hono<AppEnv>();
@@ -105,6 +105,14 @@ records.put('/api/records/:id', requireOwner, async (c) => {
     contents = serializeNote(fm, body ?? '');
   }
   if (hasConflictMarkers(contents)) return c.json({ error: 'the text still contains conflict markers' }, 400);
+  // an item whose kind changed (a "link" that is really a book) moves to its new kind's folder; everything that
+  // points at it (list entries, reviews, notes) follows in the same commit
+  const newKind = row.type === 'item' && frontmatter && typeof raw !== 'string' ? String(frontmatter.kind ?? '') : '';
+  if (newKind && newKind !== row.kind && (ITEM_KINDS as readonly string[]).includes(newKind)) {
+    const moved = await moveItemKind(c.env, row, newKind as ItemKind, contents, base_sha);
+    if (!moved.ok) return c.json({ error: moved.error }, moved.status as 409);
+    return c.json({ ok: true, sha: moved.sha, commit: moved.commit, status: 'moved', path: moved.path });
+  }
   const commit = await vaultCommit(c.env, { message: message ?? `edit: ${row.title ?? row.path}`, ops: [{ op: 'write', path: file, contents, baseSha: base_sha }] });
   const r = commit.results[0];
   if (r?.status === 'conflict') {
@@ -114,8 +122,49 @@ records.put('/api/records/:id', requireOwner, async (c) => {
   }
   const fresh = await vaultFor(c.env).readFile(file);
   if (fresh) await afterWrite(c.env, c.executionCtx, { before: row, path: file, text: fresh.text, sha: fresh.sha });
-  return c.json({ ok: true, sha: fresh?.sha ?? null, commit: commit.oid, status: r?.status });
+  return c.json({ ok: true, sha: fresh?.sha ?? null, commit: commit.oid, status: r?.status, path: row.path });
 });
+
+/** Keys that describe a shop page or a web link; they mean nothing on a book, film, series or album. */
+const SHOP_KEYS = ['brand', 'price', 'currency', 'category', 'subtype', 'details', 'site_name', 'og_title', 'og_description', 'source_image'];
+
+/** Move an item to another kind's folder (same file name, same id) and repoint every record that links to it. */
+async function moveItemKind(env: AppEnv['Bindings'], row: RecordRow, kind: ItemKind, contents: string, baseSha?: string): Promise<{ ok: true; path: string; sha: string | null; commit: string | null } | { ok: false; error: string; status: number }> {
+  const stem = row.path.split('/').pop()!;
+  const oldFile = `${row.path}.md`;
+  const newFile = itemPath(kind, stem);
+  const newPath = normalizeTarget(newFile);
+  if (await one(env.DB, 'SELECT 1 FROM records WHERE path = ?', newPath)) return { ok: false, error: `a ${kind} already exists at ${newPath}`, status: 409 };
+  const cur = await vaultFor(env).readFile(oldFile);
+  if (baseSha && cur && cur.sha !== baseSha) return { ok: false, error: 'changed since you loaded it', status: 409 };
+  const note = parseNote(contents);
+  const fm: Record<string, unknown> = { ...note.frontmatter, kind };
+  if (['film', 'tv', 'book', 'album'].includes(kind)) for (const k of SHOP_KEYS) delete fm[k];
+  const text = serializeNote(fm, note.body);
+  const ops: Array<{ op: 'create'; path: string; contents: string; ifAbsent: boolean } | { op: 'delete'; path: string } | { op: 'setKeys'; path: string; keys: Record<string, unknown> }> = [
+    { op: 'create', path: newFile, contents: text, ifAbsent: true },
+    { op: 'delete', path: oldFile },
+  ];
+  const oldRef = `[[${row.path}]]`, newRef = `[[${newPath}]]`;
+  const pointing = await all<RecordRow>(env.DB, "SELECT * FROM records WHERE type IN ('list-entry', 'review', 'feed') AND frontmatter_json LIKE ?", `%${row.path}%`);
+  const repointed: Array<{ row: RecordRow; file: string }> = [];
+  for (const p of pointing) {
+    const pf = json<Record<string, unknown>>(p.frontmatter_json, {});
+    const keys: Record<string, unknown> = {};
+    for (const k of ['item', 'about']) if (typeof pf[k] === 'string' && (pf[k] as string).replace(/\|.*\]\]$/, ']]') === oldRef) keys[k] = newRef;
+    if (!Object.keys(keys).length) continue;
+    ops.push({ op: 'setKeys', path: `${p.path}.md`, keys });
+    repointed.push({ row: p, file: `${p.path}.md` });
+  }
+  const commit = await vaultCommit(env, { message: `${row.title ?? stem}: now a ${kind}`, ops });
+  if (commit.results[0]?.status !== 'added') return { ok: false, error: `could not move the file to ${newFile}`, status: 409 };
+  await run(env.DB, 'UPDATE records SET path = ? WHERE id = ?', newPath, row.id);
+  const gh = vaultFor(env);
+  const fresh = await gh.readFile(newFile);
+  if (fresh) await afterWrite(env, undefined, { before: row, path: newFile, text: fresh.text, sha: fresh.sha });
+  for (const r of repointed) { const f = await gh.readFile(r.file); if (f) await afterWrite(env, undefined, { before: r.row, path: r.file, text: f.text, sha: f.sha }); }
+  return { ok: true, path: newPath, sha: fresh?.sha ?? null, commit: commit.oid };
+}
 
 /** Flip a record public or private in one step. A list may cascade to its entries. */
 records.post('/api/records/:id/visibility', requireOwner, async (c) => {

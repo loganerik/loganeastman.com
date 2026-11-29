@@ -5,11 +5,12 @@ import type { AppEnv, Env } from '../env';
 import { clipProvider } from '../media/clip';
 import { requireOwner } from '../auth/access';
 import { requireScopes } from '../auth/tokens';
-import { newId, itemSlug, itemPath, serializeNote, slugify } from '@lem/vault-core';
+import { newId, itemSlug, itemPath, feedPath, serializeNote, slugify } from '@lem/vault-core';
 import { one, all, run, now, json } from '../db';
 import { vaultCommit } from '../do/VaultWriter';
 import { vaultFor } from '../vault/github';
 import { indexFile } from './github';
+import { afterWrite } from './publish';
 import { putVariant, extFor, contentTypeFor, readDims } from '../media/store';
 import { enqueue } from '../processor/jobs';
 
@@ -64,7 +65,7 @@ assets.post('/api/photos', requireOwner, async (c) => {
   if (!/^image\//.test(file.type)) return c.json({ error: 'images only' }, 400);
   const title = String(form?.get('title') ?? '').trim() || file.name.replace(/\.[^.]+$/, '');
   const why = String(form?.get('why') ?? '').trim();
-  const treatment = String(form?.get('treatment') ?? 'cutout');
+  const treatment = String(form?.get('treatment') ?? 'paper'); // the photo as shot; `cutout` only on request
   const visibility = form?.get('visibility') === 'private' ? 'private' : 'public';
   const t = now();
   const id = newId('photo');
@@ -81,6 +82,43 @@ assets.post('/api/photos', requireOwner, async (c) => {
   if (fresh) await indexFile(c.env, path, fresh.text, fresh.sha);
   if (treatment === 'cutout') await enqueue(c.env, 'derive_clip', s.media_id, `clip:${s.media_id}:1`, { record_path: path, media_id: s.media_id, provider: clipProvider(c.env) });
   return c.json({ id, path: path.replace(/\.md$/, ''), media_id: s.media_id, thumb: s.thumb, full: s.full, approved: false, edit: `/private/edit/?id=${id}` }, 201);
+});
+
+/** A note with photos in it: one feed record, every picture embedded in the body, the first one as its cover (shown
+ *  whole, never cut out). One commit for the note and the media index together. */
+assets.post('/api/notes', requireOwner, async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const files = (form?.getAll('files') ?? []).filter((f): f is File => f instanceof File && /^image\//.test(f.type));
+  const text = String(form?.get('text') ?? '').trim();
+  const title = String(form?.get('title') ?? '').trim();
+  if (!files.length && !text) return c.json({ error: 'nothing to post: add text or photos' }, 400);
+  if (files.length > 12) return c.json({ error: 'at most 12 photos in one note' }, 400);
+  const visibility = form?.get('visibility') === 'private' ? 'private' : 'public';
+  const people = String(form?.get('people') ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+  const tags = String(form?.get('tags') ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+  const t = now();
+  const id = newId('feed');
+  const path = feedPath(t, id);
+  const stored: Array<Awaited<ReturnType<typeof storeUpload>>> = [];
+  for (const f of files) stored.push(await storeUpload(c.env, f, { recordId: id }));
+  const embeds = stored.map((s) => `![[photos/${s.media_id}/${s.filename}]]`);
+  const body = [text, ...embeds].filter(Boolean).join('\n\n') + '\n';
+  const first = stored[0];
+  const fm: Record<string, unknown> = { id, type: 'feed', date: t, visibility, ...(title ? { title } : {}), tags: tags.map((x) => `private/${slugify(x)}`), related: people.map((p) => ({ to: `[[people/${slugify(p)}]]`, kind: 'mention' })), created: t };
+  if (first) fm.cover = `attachments/orig/photos/${first.media_id}/${first.filename}`;
+  if (first) fm.artwork = { treatment: 'paper', media: first.media_id, thumb: first.thumb.url, thumb_size: [first.thumb.w, first.thumb.h], full: first.full.url, full_size: [first.full.w, first.full.h] };
+  // the media index and the note land in one commit
+  const gh = vaultFor(c.env);
+  const cur = await gh.readFile('_media/index.json');
+  const idx = (cur ? JSON.parse(cur.text) : { attachments: {} }) as { attachments: Record<string, unknown> };
+  idx.attachments ??= {};
+  for (const s of stored) idx.attachments[`attachments/orig/photos/${s.media_id}/${s.filename}`] = { media: s.media_id, record: id, variants: { thumb: { url: s.thumb.url, w: s.thumb.w, h: s.thumb.h }, full: { url: s.full.url, w: s.full.w, h: s.full.h } } };
+  const ops: Parameters<typeof vaultCommit>[1]['ops'] = [{ op: 'create', path, contents: serializeNote(fm, body), ifAbsent: true }];
+  if (stored.length) ops.push({ op: 'write', path: '_media/index.json', contents: JSON.stringify(idx, null, 2) + '\n' });
+  await vaultCommit(c.env, { message: `note${stored.length ? ` with ${stored.length} photo${stored.length > 1 ? 's' : ''}` : ''}: ${(title || text).slice(0, 60) || id}`, ops });
+  const fresh = await gh.readFile(path);
+  if (fresh) await afterWrite(c.env, c.executionCtx, { before: null, path, text: fresh.text, sha: fresh.sha });
+  return c.json({ id, path: path.replace(/\.md$/, ''), photos: stored.map((s) => ({ media_id: s.media_id, thumb: s.thumb, full: s.full })), edit: `/private/edit/?id=${id}` }, 201);
 });
 
 /** Approve a photo for public use (sets approved: true in the record). */

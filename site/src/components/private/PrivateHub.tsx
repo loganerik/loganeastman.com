@@ -41,7 +41,7 @@ export default function PrivateHub({ initialTab = 'home' }: { initialTab?: Tab }
         <div class="hub__top">
           <h1 class="hub__title">{TITLES[tab]}</h1>
           <span class="chips">
-            <button type="button" class="btn btn--soft" data-compose="feed">+ New</button>
+            <button type="button" class="btn btn--soft" data-compose="auto">+ New</button>
             <button type="button" class="btn" onClick={() => { try { localStorage.removeItem('ownerHint'); sessionStorage.removeItem('owner'); } catch { /* ignore */ } location.href = '/cdn-cgi/access/logout'; }}>Sign out</button>
           </span>
         </div>

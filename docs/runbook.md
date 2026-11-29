@@ -76,9 +76,13 @@ Tools: `inbox_list`, `inbox_get`, `capture_claim`, `capture_organize`, `item_enr
 ## Photos and cutouts
 - Drop or paste an image in the editor → it uploads to R2 (`orig/`, private), small WebP derivatives are made, and an
   Obsidian embed `![[photos/<media>/<name>]]` is inserted. `_media/index.json` in the vault maps that path to the public URLs.
-- `/api/photos` (the + sheet's Photo mode, or the hub) makes a wall photo record under `items/photos/`; it is public
-  only after you approve it (editor → Approved, or `POST /api/photos/:id/approve`).
-- Cutouts: with `REPLICATE_TOKEN` set they run in the cloud (`CLIP_MODEL`, default `men1scus/birefnet`). Without it, they
+- Photos from the + sheet go through `POST /api/notes` (multipart `files[]` + `text`): one note under `feed/` holding every
+  photo as an embed, the first one as its cover (`treatment: paper`, shown as shot). It appears on the Notes page and as a
+  picture tile on the wall. `/api/photos` still exists for a standalone wall photo record under `items/photos/` (public once
+  approved: editor → Approved, or `POST /api/photos/:id/approve`); its default treatment is now `paper` too.
+- Cutouts: with `REPLICATE_TOKEN` set they run in the cloud (`CLIP_MODEL`, default `men1scus/birefnet`, a matting model that
+  keeps the picture as shot). OpenAI's image model is never picked on its own any more (it redraws the subject); it only runs
+  when a regenerate request names `provider: "openai"`. Without Replicate, cutouts
   wait for the Mac: `tools/mac/clip-sync.sh` (launchd, every 10 min) runs Apple Vision and uploads the PNG. Replace a poor
   one any time: Artwork → Regenerate, or `POST /api/media/:id/variants/clip/regenerate {"provider":"local"}`.
 - `tools/mac/media-sync.sh` mirrors originals into `vault/attachments/orig/` so Obsidian previews them offline.

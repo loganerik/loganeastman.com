@@ -2,7 +2,7 @@
 // Each step's output is stored in job_steps so a retry resumes instead of redoing (and never duplicates).
 import { z } from 'zod';
 import type { Env } from '../env';
-import { fetchPageFacts, hintFromUrl, titleYearFrom, judge, Tmdb, OpenLibrary, MusicBrainz, apparelSubtype, guessCategory, detailsFromUrl, type PageFacts, type Match } from '@lem/providers';
+import { fetchPageFacts, hintFromUrl, titleYearFrom, judge, Tmdb, OpenLibrary, MusicBrainz, apparelSubtype, guessCategory, detailsFromUrl, isbnIn, bookTitleFrom, type PageFacts, type Match } from '@lem/providers';
 import type { Identity } from './enrich';
 import { ITEM_KINDS, newId } from '@lem/vault-core';
 import { one, run, now, json } from '../db';
@@ -39,9 +39,19 @@ const identifySchema = z.object({
   title: z.string().nullable(),
   year: z.number().int().nullable(),
   creator: z.string().nullable(),
+  confidence: z.number().min(0).max(1).describe('how sure you are of the kind; below 0.5 the owner is asked'),
   reasoning: z.string(),
 });
-type Identified = z.infer<typeof identifySchema> & { product?: { brand?: string; category?: string; subtype?: string; details?: string } };
+type Identified = Omit<z.infer<typeof identifySchema>, 'confidence'> & { confidence?: number; isbn?: string; product?: { brand?: string; category?: string; subtype?: string; details?: string } };
+const KIND_OPTIONS = ['film', 'tv', 'book', 'album', 'product', 'place', 'link', 'thought'];
+/** The owner answered a kind question in the inbox: "Owner answered: book" is appended to the capture's text. */
+function answeredKind(text: string | null): Identified['kind'] | null {
+  const m = /Owner answered:\s*(film|tv|series|book|album|product|thing|place|link|thought|note)\b/gi;
+  let last: string | null = null;
+  for (const x of text?.matchAll(m) ?? []) last = x[1]!.toLowerCase();
+  if (!last) return null;
+  return last === 'series' ? 'tv' : last === 'thing' ? 'product' : last === 'thought' || last === 'note' ? 'none' : (last as Identified['kind']);
+}
 const decideSchema = z.object({
   chosen_id: z.string().nullable(), // candidate id or null when none fits
   file_as: z.array(z.enum(['list', 'feed', 'review', 'writing'])),
@@ -72,33 +82,56 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
 
   // 2. identify: what kind of thing is this, and what should we search for?
   const identified = await step<Identified>(env, job.id, 'identify', steps, async () => {
-    const hint = capture.url ? hintFromUrl(capture.url) : null;
-    const ty = titleYearFrom(facts?.title ?? facts?.html_title);
+    // the address the owner pasted, or where it led (a.co/… → amazon.com/dp/<isbn>): either may name the thing
+    const hint = (capture.url ? hintFromUrl(capture.url) : null) ?? (facts?.final_url && facts.final_url !== capture.url ? hintFromUrl(facts.final_url) : null);
+    const blocked = !!capture.url && isChallenge(facts);
+    const usable = blocked ? null : facts;
+    const ty = titleYearFrom(usable?.title ?? usable?.html_title);
+    const auto = !capture.intent; // the owner left the sorting to the AI: when it cannot tell, it asks instead of guessing
+    const ownerKind = answeredKind(capture.text);
+    const bookish = (pt?: string) => bookTitleFrom(pt) ?? (ty ? { title: ty.title } : null);
+    // the owner already told us what it is (an inbox answer): no guessing, just the name to search for
+    if (ownerKind) {
+      const named = capture.title ?? (ownerKind === 'book' ? bookish(usable?.title ?? usable?.html_title)?.title : ty?.title) ?? null;
+      return { kind: ownerKind, title: named, year: ty?.year ?? null, creator: ownerKind === 'book' ? bookish(usable?.title ?? usable?.html_title)?.creator ?? null : null, confidence: 1, reasoning: 'the owner said so' };
+    }
     if (hint?.kind === 'film' || hint?.kind === 'tv' || hint?.provider === 'imdb' || hint?.provider === 'tmdb') {
-      return { kind: hint.kind ?? 'film', title: ty?.title ?? null, year: ty?.year ?? null, creator: null, reasoning: `url hint: ${hint.provider}` };
+      return { kind: hint.kind ?? 'film', title: ty?.title ?? null, year: ty?.year ?? null, creator: null, confidence: 1, reasoning: `url hint: ${hint.provider}` };
     }
     if (hint?.kind === 'book' || hint?.kind === 'album') {
-      const ld = (facts?.jsonld ?? []).find((x) => x && typeof x === 'object' && /Book|MusicAlbum/.test(String((x as { '@type'?: unknown })['@type'] ?? ''))) as Record<string, unknown> | undefined;
+      const ld = (usable?.jsonld ?? []).find((x) => x && typeof x === 'object' && /Book|MusicAlbum/.test(String((x as { '@type'?: unknown })['@type'] ?? ''))) as Record<string, unknown> | undefined;
       const creator = ld ? String((ld.author as { name?: string })?.name ?? (ld.byArtist as { name?: string })?.name ?? '') || null : null;
-      return { kind: hint.kind, title: (ld?.name as string) ?? ty?.title ?? null, year: ty?.year ?? null, creator, reasoning: `url hint: ${hint.provider}` };
+      const b = hint.kind === 'book' ? bookish(usable?.title ?? usable?.html_title) : null;
+      return { kind: hint.kind, title: (ld?.name as string) ?? b?.title ?? ty?.title ?? null, year: ty?.year ?? null, creator: creator ?? b?.creator ?? null, confidence: 1, reasoning: `url hint: ${hint.provider}`, isbn: hint.provider === 'isbn' ? hint.external_id : undefined };
     }
-    if (/^(book|music\.album)$/.test(facts?.type ?? '') && ty) return { kind: facts!.type === 'book' ? 'book' : 'album', title: ty.title, year: ty.year ?? null, creator: null, reasoning: 'og:type' };
-    const og = facts?.type ?? '';
-    if (/video\.(movie|tv_show)/.test(og) && ty) return { kind: og.includes('tv') ? 'tv' : 'film', title: ty.title, year: ty.year ?? null, creator: null, reasoning: 'og:type' };
-    // a shop page or an ordinary web page that already says what it is needs no model: product facts (price, brand,
-    // og:type product, JSON-LD Product) make it a product; any other page with a title is a link
-    const blocked = !facts || CHALLENGE.test(facts.title ?? '') || CHALLENGE.test(facts.html_title ?? '') || (facts.description ?? '').startsWith('fetch failed');
+    // an ISBN printed on the page (Amazon puts it in the title) settles it: a book, found by that number
+    const ldBook = (usable?.jsonld ?? []).find((x) => x && typeof x === 'object' && /Book/.test(String((x as { '@type'?: unknown })['@type'] ?? ''))) as Record<string, unknown> | undefined;
+    const isbn = isbnIn(usable?.title, usable?.html_title, usable?.description, usable?.final_url, ldBook ? JSON.stringify(ldBook) : undefined);
+    if (isbn || ldBook) {
+      const b = bookish(usable?.title ?? usable?.html_title);
+      const creator = ldBook ? String((ldBook.author as { name?: string })?.name ?? '') || null : null;
+      return { kind: 'book', title: (ldBook?.name as string) ?? b?.title ?? null, year: ty?.year ?? null, creator: creator ?? b?.creator ?? null, confidence: 1, reasoning: isbn ? 'isbn on the page' : 'json-ld Book', isbn: isbn ?? undefined };
+    }
+    if (/^(book|music\.album)$/.test(usable?.type ?? '') && ty) {
+      const b = usable!.type === 'book' ? bookish(usable!.title ?? usable!.html_title) : null;
+      return { kind: usable!.type === 'book' ? 'book' : 'album', title: b?.title ?? ty.title, year: ty.year ?? null, creator: b?.creator ?? null, confidence: 1, reasoning: 'og:type' };
+    }
+    const og = usable?.type ?? '';
+    if (/video\.(movie|tv_show)/.test(og) && ty) return { kind: og.includes('tv') ? 'tv' : 'film', title: ty.title, year: ty.year ?? null, creator: null, confidence: 1, reasoning: 'og:type' };
+    // a shop page that already says what it is needs no model: product facts (price, brand, og:type product,
+    // JSON-LD Product) make it a product
     const pageTitle = (() => {
-      if (blocked) return null;
-      const t = (facts?.title ?? facts?.html_title ?? '').trim();
+      const t = (usable?.title ?? usable?.html_title ?? '').trim();
       if (!t) return null;
-      const site = facts?.site_name?.trim();
+      const site = usable?.site_name?.trim();
       return site && t.toLowerCase().endsWith(site.toLowerCase()) ? t.slice(0, t.length - site.length).replace(/\s*[|–—:-]\s*$/, '').trim() || t : t;
     })();
-    const ldProduct = (facts?.jsonld ?? []).some((x) => x && typeof x === 'object' && /Product/.test(String((x as { '@type'?: unknown })['@type'] ?? '')));
-    const looksProduct = !!(facts?.product?.price || facts?.product?.brand || /product/i.test(facts?.type ?? '') || ldProduct);
-    if (pageTitle && looksProduct && !hint?.provider) return { kind: 'product', title: pageTitle, year: null, creator: facts?.product?.brand ?? null, reasoning: 'page facts: product' };
-    if (pageTitle && capture.url && !hint?.provider && (capture.intent === 'list' || !llm)) return { kind: 'link', title: pageTitle, year: null, creator: null, reasoning: 'page facts: link' };
+    const ldProduct = (usable?.jsonld ?? []).some((x) => x && typeof x === 'object' && /Product/.test(String((x as { '@type'?: unknown })['@type'] ?? '')));
+    const looksProduct = !!(usable?.product?.price || usable?.product?.brand || /product/i.test(usable?.type ?? '') || ldProduct);
+    if (pageTitle && looksProduct && !hint?.provider) return { kind: 'product', title: pageTitle, year: null, creator: usable?.product?.brand ?? null, confidence: 1, reasoning: 'page facts: product' };
+    // without a model, any other page with a title is a link; with one, the model reads the page (a book on a shop
+    // page without an ISBN in sight, a film on a news site) before anything is filed as a bare link
+    if (pageTitle && capture.url && !hint?.provider && !llm) return { kind: 'link', title: pageTitle, year: null, creator: null, confidence: 0.6, reasoning: 'page facts: link (no model)' };
     // the shop refused us (a bot wall) and there is nothing to read: go by the address alone rather than fail or guess
     if (capture.url && blocked && !hint?.provider) {
       const u = new URL(capture.url);
@@ -108,32 +141,39 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
       const title = words.length ? words.join(' ').replace(/\bMens\b/, "Men's").replace(/\bWomens\b/, "Women's") : u.hostname.replace(/^www\./, '');
       const brand = u.hostname.replace(/^www\./, '').split('.')[0]!.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const shopPath = /\/(products?|p|item|items|dp|shop|store)\//i.test(u.pathname + '/');
+      // the owner left it to the AI and the page gave nothing to go on: that belongs in the inbox, not on the site as a guess
+      if (auto && !shopPath) throw new NeedsOwner(`${u.hostname.replace(/^www\./, '')} would not show me the page. What is it?`, KIND_OPTIONS);
       const category = guessCategory(title);
-      return { kind: shopPath ? 'product' : 'link', title, year: null, creator: shopPath ? brand : null, reasoning: 'page blocked; from the url', product: shopPath ? { brand, category, subtype: category === 'Apparel' ? apparelSubtype(title) : undefined, details: detailsFromUrl(capture.url) } : undefined };
+      return { kind: shopPath ? 'product' : 'link', title, year: null, creator: shopPath ? brand : null, confidence: shopPath ? 0.7 : 0.5, reasoning: 'page blocked; from the url', product: shopPath ? { brand, category, subtype: category === 'Apparel' ? apparelSubtype(title) : undefined, details: detailsFromUrl(capture.url) } : undefined };
     }
     if (!llm) {
-      if (!capture.url) return capture.title && capture.intent === 'list' ? { kind: 'link', title: capture.title, year: null, creator: null, reasoning: 'named by the owner; no model' } : { kind: 'none', title: null, year: null, creator: null, reasoning: 'no url, no model' };
-      return { kind: 'link', title: ty?.title ?? null, year: null, creator: null, reasoning: 'no model configured; filed as link' };
+      if (!capture.url) return capture.title && capture.intent === 'list' ? { kind: 'link', title: capture.title, year: null, creator: null, confidence: 0.5, reasoning: 'named by the owner; no model' } : { kind: 'none', title: null, year: null, creator: null, confidence: 0.5, reasoning: 'no url, no model' };
+      return { kind: 'link', title: ty?.title ?? null, year: null, creator: null, confidence: 0.5, reasoning: 'no model configured; filed as link' };
     }
     try {
-      return await llm.structured({
+      const r = await llm.structured({
         name: 'identify',
         schema: identifySchema,
         system: SYSTEM_RULES,
-        user: `Owner's intent: ${capture.intent ?? 'unspecified'}\nURL: ${capture.url ?? '(none)'}\nThe owner named it: ${capture.title ?? '(not given)'}\nPage title: ${facts?.title ?? ''}\nPage description: ${facts?.description ?? ''}\nSite: ${facts?.site_name ?? ''}\nJSON-LD: ${JSON.stringify(facts?.jsonld ?? []).slice(0, 2000)}\nOwner's note (do not rewrite): ${capture.why}\n\nWhat kind of thing is this (${ITEM_KINDS.join(', ')} or none for a bare thought)? Give the canonical title and year if it is a film/tv/book/album.`,
+        user: `Owner's intent: ${capture.intent || 'unspecified (sort it yourself)'}\nURL: ${capture.url ?? '(none)'}\nThe owner named it: ${capture.title ?? '(not given)'}\nPage title: ${usable?.title ?? ''}\nPage description: ${usable?.description ?? ''}\nSite: ${usable?.site_name ?? ''}\nJSON-LD: ${JSON.stringify(usable?.jsonld ?? []).slice(0, 2000)}\nOwner's note (do not rewrite): ${capture.why}\n\nWhat kind of thing is this (${ITEM_KINDS.join(', ')} or none for a bare thought)? A page selling or describing one book, film, series or album is that thing, not a link (a shop listing for a book is a book). Give the canonical title (no shop name, no author in it) and year if it is a film/tv/book/album, and the author/artist as creator.`,
       });
+      if (auto && r.confidence < 0.5) throw new NeedsOwner(`I could not tell what this is${r.title ? ` (my best guess: ${r.kind === 'none' ? 'a thought' : r.kind}, "${r.title}")` : ''}. What is it?`, KIND_OPTIONS);
+      return r;
     } catch (e) {
-      if (e instanceof LlmRefusal) throw new NeedsOwner(`The model declined to classify this capture. What is it?`, ['film', 'tv', 'book', 'album', 'link', 'thought']);
+      if (e instanceof LlmRefusal) throw new NeedsOwner(`The model declined to classify this capture. What is it?`, KIND_OPTIONS);
       throw e;
     }
   });
 
   // 3. resolve identity at the provider
   const resolved = await step<{ match: Match['match']; identity?: Identity; candidates?: Array<{ id: string; title: string; year?: number; media_type: string; creator?: string }> }>(env, job.id, 'resolve_item', steps, async () => {
-    const hint0 = capture.url ? hintFromUrl(capture.url) : null;
+    const hint0 = (capture.url ? hintFromUrl(capture.url) : null) ?? (facts?.final_url && facts.final_url !== capture.url ? hintFromUrl(facts.final_url) : null);
     if (identified.kind === 'book') {
       const ol = new OpenLibrary(fetchImpl, env.OPENLIBRARY_BASE_URL || undefined);
-      if (hint0?.provider === 'isbn') return { match: 'confident', identity: { provider: 'isbn', external_id: hint0.external_id } };
+      // an ISBN is the surest key, but Open Library does not hold every new book: check before trusting it, and fall
+      // back to a title search; a book it has never heard of is still made from the page's own facts (decide, below)
+      const isbn = identified.isbn ?? (hint0?.provider === 'isbn' ? hint0.external_id : undefined);
+      if (isbn && (await ol.byIsbn(isbn).catch(() => null))) return { match: 'confident', identity: { provider: 'isbn', external_id: isbn } };
       if (hint0?.provider === 'openlibrary') return { match: 'confident', identity: { provider: 'openlibrary', external_id: hint0.external_id } };
       if (!identified.title) return { match: 'none' };
       const hits = await ol.search(identified.title, { author: identified.creator ?? undefined });
@@ -155,7 +195,7 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
     if (identified.kind !== 'film' && identified.kind !== 'tv') return { match: 'none' };
     if (!env.TMDB_TOKEN) throw new NonRetryable('TMDB_TOKEN is not set');
     const tmdb = new Tmdb(env.TMDB_TOKEN, fetchImpl, env.TMDB_BASE_URL || undefined, env.TMDB_IMAGE_URL || undefined);
-    const hint = capture.url ? hintFromUrl(capture.url) : null;
+    const hint = hint0;
     if (hint?.provider === 'tmdb') return { match: 'confident', identity: { provider: 'tmdb', external_id: hint.external_id, media_type: hint.media_type ?? 'movie' } };
     if (hint?.provider === 'imdb') {
       const f = await tmdb.findByImdb(hint.external_id);
@@ -208,7 +248,9 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
       if (!c) throw new NeedsOwner(`Which one did you mean?`, resolved.candidates.map((x) => `${x.title}${x.creator ? ' — ' + x.creator : ''} (${x.year ?? '?'}) [${x.media_type === 'book' ? 'openlibrary' : x.media_type === 'album' ? 'musicbrainz' : 'tmdb'}:${x.id}:${x.media_type}]`));
       identity = c.media_type === 'book' ? { provider: 'openlibrary', external_id: c.id } : c.media_type === 'album' ? { provider: 'musicbrainz', external_id: c.id } : { provider: 'tmdb', external_id: c.id, media_type: c.media_type === 'tv' ? 'tv' : 'movie' };
     }
-    if ((kind === 'film' || kind === 'tv' || kind === 'book' || kind === 'album') && !identity) throw new NeedsOwner(`I could not find "${identified.title ?? capture.url}" at the provider. Paste a direct link (TMDB, IMDb, Open Library, MusicBrainz), or tell me the exact title and year.`);
+    // a book the catalogue has never heard of (new, small press) is still a book: made from the page's facts
+    const bookFromPage = kind === 'book' && !identity && !!identified.title;
+    if ((kind === 'film' || kind === 'tv' || kind === 'book' || kind === 'album') && !identity && !bookFromPage) throw new NeedsOwner(`I could not find "${identified.title ?? capture.url}" at the provider. Paste a direct link (TMDB, IMDb, Open Library, MusicBrainz), or tell me the exact title and year.`);
     if (!fileAs.length) fileAs = [{ target: 'feed' }];
     const usable = facts && !isChallenge(facts) ? facts : null;
     const hintP = identified.product;
@@ -217,9 +259,10 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
     const category = usable?.product?.category ?? hintP?.category ?? (kind === 'product' ? guessCategory(titleForGuess) : undefined);
     const og = !identity && (usable || hintP || brandGuess)
       ? { og_image: usable?.image, site_name: usable?.site_name, description: usable?.description,
-          product: usable?.product || usable?.title || hintP || brandGuess
+          product: !bookFromPage && (usable?.product || usable?.title || hintP || brandGuess)
             ? { ...(usable?.product ?? {}), brand: usable?.product?.brand ?? brandGuess, category, subtype: hintP?.subtype ?? (category === 'Apparel' ? apparelSubtype(titleForGuess) : undefined), details: hintP?.details ?? (capture.url ? detailsFromUrl(capture.url) : undefined) }
-            : undefined }
+            : undefined,
+          ...(bookFromPage ? { book: { authors: identified.creator ? [identified.creator] : undefined, isbn13: identified.isbn ?? isbnIn(usable?.title, usable?.description, usable?.final_url) ?? undefined } } : {}) }
       : {};
     return { kind: kind ?? 'none', identity, title: identified.title ?? usable?.title ?? undefined, year: identified.year ?? undefined, url: capture.url ?? undefined, ...og, file_as: fileAs, visibility: capture.visibility as 'public' | 'private', confidence: resolved.match === 'confident' ? 0.95 : 0.7, connections: [] };
   });

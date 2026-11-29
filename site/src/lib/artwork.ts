@@ -25,6 +25,8 @@ function treatmentFor(r: VaultRecord): Treatment {
   const kind = r.type === 'item' ? (r.data as Item).kind : undefined;
   // covers and title art are shown whole: a cutout treatment on these kinds is ignored unless a clip exists and was asked for
   if (kind === 'book' || kind === 'album') return art?.treatment === 'cutout' && art.clip ? 'cutout' : 'cover';
+  // a photo is the picture itself, whole; it is only cut out when the owner asked for that on the record and a clip exists
+  if (kind === 'photo') return art?.treatment === 'cutout' && art.clip ? 'cutout' : 'paper';
   // films and series show their poster everywhere; title lettering only when the owner asks for it on a record
   if (kind === 'film' || kind === 'tv') return art?.treatment === 'lettering' || art?.treatment === 'logo' ? 'lettering' : 'poster';
   if (art?.treatment) return art.treatment;

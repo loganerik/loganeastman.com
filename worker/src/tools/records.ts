@@ -4,10 +4,10 @@ import { reindexAll } from '../routes/github';
 import { completeEntry } from '../routes/complete';
 import { one, all, run, now, json } from '../db';
 import { vaultFor } from '../vault/github';
-import { parseNote, formatWikilink, normalizeTarget } from '@lem/vault-core';
+import { parseNote, formatWikilink, normalizeTarget, itemSlug, slugify } from '@lem/vault-core';
 import { vaultCommit } from '../do/VaultWriter';
 import { enrich, type Identity } from '../processor/enrich';
-import { Tmdb, OpenLibrary, MusicBrainz, judge } from '@lem/providers';
+import { Tmdb, OpenLibrary, MusicBrainz, judge, bookTitleFrom, isbnIn } from '@lem/providers';
 import { enqueue } from '../processor/jobs';
 import { loadVaultConfig } from '../vault/config';
 
@@ -114,13 +114,19 @@ export const itemIdentify = defineTool({
     const fm = json<Record<string, unknown>>(row.frontmatter_json, {});
     const kind = row.kind ?? '';
     const q = { title: title ?? String(fm.title ?? row.title ?? ''), year: year ?? (typeof fm.year === 'number' ? fm.year : undefined), creator: creator ?? (Array.isArray(fm.authors) ? String(fm.authors[0]) : typeof fm.artist === 'string' ? fm.artist : undefined) };
+    // a record that began life as a link carries a shop's page title ("Title: Author: ISBN: Amazon.com: Books"):
+    // search by the book's own name, and by its ISBN when one is in sight
+    const shopTitle = kind === 'book' && !title ? bookTitleFrom(q.title) : null;
+    if (shopTitle) { q.title = shopTitle.title; q.creator ??= shopTitle.creator; }
+    const isbn = kind === 'book' ? isbnIn(typeof fm.isbn13 === 'string' ? fm.isbn13 : undefined, String(fm.title ?? ''), typeof fm.og_title === 'string' ? fm.og_title : undefined, typeof fm.url === 'string' ? fm.url : undefined) : null;
     let identity: Identity | null = null;
     let candidates: Array<{ id: string; title: string; year?: number; creator?: string }> = [];
     if (choose) {
       identity = kind === 'book' ? { provider: 'openlibrary', external_id: choose } : kind === 'album' ? { provider: 'musicbrainz', external_id: choose } : { provider: 'tmdb', external_id: choose, media_type: kind === 'tv' ? 'tv' : 'movie' };
     } else if (kind === 'book') {
       const ol = new OpenLibrary(fetchImpl, env.OPENLIBRARY_BASE_URL || undefined);
-      const hits = await ol.search(q.title, { author: q.creator });
+      if (isbn && (await ol.byIsbn(isbn).catch(() => null))) identity = { provider: 'isbn', external_id: isbn };
+      const hits = identity ? [] : await ol.search(q.title, { author: q.creator });
       const m = judge(q, hits.map((h) => ({ id: h.olid, title: h.title, year: h.year, popularity: h.popularity, extra: { creator: h.authors.join(', ') } })));
       if (m.match === 'confident') identity = { provider: 'openlibrary', external_id: m.candidate.id };
       else if (m.match === 'ambiguous') candidates = m.candidates.map((c) => ({ id: c.id, title: c.title, year: c.year, creator: String(c.extra?.creator ?? '') }));
@@ -138,10 +144,26 @@ export const itemIdentify = defineTool({
       if (m.match === 'confident') identity = { provider: 'tmdb', external_id: m.candidate.id, media_type: kind === 'tv' ? 'tv' : 'movie' };
       else if (m.match === 'ambiguous') candidates = m.candidates.map((c) => ({ id: c.id, title: c.title, year: c.year }));
     } else throw new ToolError(`no provider for kind ${kind}`, 400);
-    if (!identity) return { status: candidates.length ? 'ambiguous' : 'none', candidates };
+    if (!identity) {
+      // not in the catalogue, but the page told us enough: keep the clean title and author so the record reads right
+      if (!candidates.length && shopTitle && shopTitle.title !== fm.title) {
+        const sets: Array<{ at: string[]; value: unknown }> = [{ at: ['title'], value: shopTitle.title }];
+        if (shopTitle.creator && !Array.isArray(fm.authors)) sets.push({ at: ['authors'], value: [shopTitle.creator] });
+        if (isbn && !fm.isbn13) sets.push({ at: ['isbn13'], value: isbn });
+        await vaultCommit(env, { message: `agent: tidy ${shopTitle.title}`, ops: [{ op: 'setIn', path: `${row.path}.md`, sets }] });
+        return { status: 'none', candidates, tidied: true };
+      }
+      return { status: candidates.length ? 'ambiguous' : 'none', candidates };
+    }
     const e = await enrich(env, identity, fetchImpl);
     const sets = Object.entries(e.keys).map(([k, v]) => ({ at: [k], value: v }));
     if (e.year && !fm.year) sets.push({ at: ['year'], value: e.year });
+    // the catalogue's title replaces a page title (locked keys are honored by the vault op); the web address follows
+    // it when the file name is a shop slug rather than the title
+    if (e.title && e.title !== fm.title) sets.push({ at: ['title'], value: e.title });
+    const stem = row.path.split('/').pop()!;
+    const wanted = itemSlug(e.title, e.year ?? (typeof fm.year === 'number' ? fm.year : undefined));
+    if (e.title && !fm.slug && stem !== wanted && !stem.startsWith(slugify(e.title).slice(0, 24))) sets.push({ at: ['slug'], value: wanted });
     for (const idn of e.identities) await run(env.DB, 'INSERT OR REPLACE INTO record_identities (provider, external_id, record_id) VALUES (?, ?, ?)', idn.provider, idn.external_id, row.id);
     const commit = await vaultCommit(env, { message: `agent: identify ${row.title ?? row.path}`, ops: [{ op: 'setIn', path: `${row.path}.md`, sets }] });
     if (e.artwork.cover || e.artwork.poster || e.artwork.logo) await enqueue(env, 'derive_media', row.id, `media:${row.id}:${Date.now()}`, { record_path: `${row.path}.md`, poster: e.artwork.poster, logo: e.artwork.logo, cover: e.artwork.cover });
