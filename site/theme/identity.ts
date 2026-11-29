@@ -6,7 +6,7 @@ export interface Identity {
   mascots: Mascot[];
   placements: { nav: string[]; about: string[]; wall: Array<{ who: string; after: number; side: 'left' | 'right' }> };
   nav: Array<{ label: string; href: string }>;
-  footer: { about: { label: string; href: string } };
+  footer: { about: { label: string; href: string }; social: Array<{ label: string; handle: string; href: string; icon: 'instagram' | 'linkedin' | 'twitter' }> };
   writing: { rootCollections: string[] };
   kinds: Record<string, { route: string; label: string; plural: string; treatment: string }>;
   wall: { maxTiles: number; quotas: Record<string, number>; perturbation: number; picksPerList: [number, number]; bakePerList: number; petRatio: number; listForms: Array<'seal' | 'arch' | 'stepped' | 'slip'> };
@@ -49,7 +49,14 @@ const identity: Identity = {
     { label: 'Reviews', href: '/reviews/' },
     { label: 'Horizon', href: '/horizon/' },
   ],
-  footer: { about: { label: 'About', href: '/about/' } },
+  footer: {
+    about: { label: 'About', href: '/about/' },
+    social: [
+      { label: 'Instagram', handle: '@loganerik', href: 'https://www.instagram.com/loganerik/', icon: 'instagram' },
+      { label: 'LinkedIn', handle: 'loganeastman', href: 'https://www.linkedin.com/in/loganeastman/', icon: 'linkedin' },
+      { label: 'Twitter', handle: '@loganerik', href: 'https://x.com/loganerik', icon: 'twitter' },
+    ],
+  },
   writing: { rootCollections: ['pages'] },
   kinds: {
     film: { route: 'film', label: 'Film', plural: 'Films', treatment: 'poster' },
