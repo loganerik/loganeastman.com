@@ -9,6 +9,7 @@ import { urlFor, titleOf } from '../urls';
 import { fmtDate } from '../dates';
 import identity from '@theme/identity';
 import { splitmix32, hash32 } from './prng';
+import { photosOf, type Photo } from '../photos';
 
 export type TileKind = 'photo' | 'piece' | 'thought' | 'pick' | 'queue' | 'review' | 'gift';
 export interface WallTile {
@@ -21,6 +22,7 @@ export interface WallTile {
   shape?: 'slip' | 'seal' | 'arch' | 'stepped' | 'ticket';
   tone?: 'pink' | 'green' | 'ink'; // seals and slips
   attached?: VaultRecord; // a thought's linked thing, shown small above the words
+  photos?: Photo[]; // a note's own photos: shown as a pile of prints
   picks?: VaultRecord[]; // a list's things peeking out of its arch or strip
   text?: string; // for thoughts
   count?: number; // for queues
@@ -86,12 +88,15 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
   for (const p of idx.ofType<Feed>('feed').sort((a, b) => String(b.data.date).localeCompare(String(a.data.date))).slice(0, 20)) {
     // a post with a title and no body (older captures) shows its title; one with neither has nothing to show
     const text = (p.body.replace(/[#>*_`\[\]!]/g, '').replace(/\s+/g, ' ').trim() || String(p.data.title ?? '').trim());
-    const hasArt = !!(p.data.artwork?.clip || p.data.artwork?.thumb);
+    // a note's photos (embedded in its text, or its cover) make it a picture tile; the words go on a slip across it
+    const cutCover = p.data.artwork?.treatment === 'cutout' && !!p.data.artwork?.clip;
+    const photos = cutCover ? [] : photosOf(p, idx).photos;
+    const hasArt = cutCover || photos.length > 0;
     if (!text && !hasArt) continue;
     const words = text.split(' ').length;
     const ab = p.data.about ? idx.resolve(p.data.about) : undefined;
     const attached = ab?.public && ab.type === 'item' && ((ab.data as Item).artwork?.clip || (ab.data as Item).artwork?.thumb) ? ab : undefined;
-    push({ attached, id: p.data.id, kind: hasArt ? 'photo' : 'thought', href: urlFor(p, idx), title: p.data.title ?? text.slice(0, 60), caption: String(p.data.date).length > 10 ? fmtDate(p.data.date, { month: 'short', day: 'numeric' }) + ' · ' + fmtDate(p.data.date, { hour: 'numeric', minute: '2-digit' }) : fmtDate(p.data.date), record: p, added: stampOf((p.data as { created?: string }).created, p.data.date), shape: hasArt ? undefined : words <= 6 ? 'stepped' : 'slip', text: text.length > 110 ? text.slice(0, 107).replace(/\s+\S*$/, '') + '…' : text, words, score: 0.9 * recency(p.data.date, 30) });
+    push({ attached, photos: photos.length ? photos : undefined, id: p.data.id, kind: hasArt ? 'photo' : 'thought', href: urlFor(p, idx), title: p.data.title ?? text.slice(0, 60), caption: String(p.data.date).length > 10 ? fmtDate(p.data.date, { month: 'short', day: 'numeric' }) + ' · ' + fmtDate(p.data.date, { hour: 'numeric', minute: '2-digit' }) : fmtDate(p.data.date), record: p, added: stampOf((p.data as { created?: string }).created, p.data.date), shape: hasArt ? undefined : words <= 6 ? 'stepped' : 'slip', text: text.length > 110 ? text.slice(0, 107).replace(/\s+\S*$/, '') + '…' : text, words, score: 0.9 * recency(p.data.date, 30) });
   }
   // lists: every list is on the wall in one of four forms (seal, arch, stepped frame, slip), chosen by the list's
   // own `form`, else its type's, else dealt round-robin so lists of one type never all look alike; and every list

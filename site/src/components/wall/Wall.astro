@@ -42,6 +42,9 @@ const units = Math.round(shown * (pets ? 1 + 1 / identity.wall.petRatio : 1));
   .tile .tile__seal { width: 78%; height: auto; aspect-ratio: 1; padding: 8% 10%; }
   .tile__slip { max-width: 92%; max-height: 92%; overflow: hidden; }
   /* a note with a link: the linked picture as the wall shows any picture, a slip of the note's first words pinned across its foot */
+  /* a photo note: the pile of prints fits its cell, the words ride on a slip across the bottom */
+  .tile__pile { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+  .tile__pile .prints--stack { width: min(86cqw, calc(80cqh * var(--ar))); margin: 0 auto 8cqh; }
   .tile__noted { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
   .tile .tile__noted .clip:has(> img) { width: min(76cqw, calc(64cqh * var(--ar, 1))); margin: 0 auto 14cqh; }
   .tile__noted-slip { position: absolute; left: 50%; bottom: 2%; z-index: 2; transform: translateX(-50%) rotate(-2deg); width: max-content; max-width: 88%; padding: 0.55rem 0.8rem; box-shadow: 0 2px 4px rgb(0 0 0 / 0.12); }

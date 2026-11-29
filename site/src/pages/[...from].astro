@@ -1,0 +1,32 @@
+---
+// Old addresses keep working: a public record can list where it used to live (`redirect_from: [/photos/x/]`) and
+// that address becomes a page that sends you on. Static, so it works without the Worker.
+import { index } from '../lib/content';
+import { urlFor } from '../lib/urls';
+export async function getStaticPaths() {
+  const idx = await index();
+  const out: Array<{ params: { from: string }; props: { to: string } }> = [];
+  for (const r of idx.records) {
+    if (!r.public) continue;
+    const from = (r.data as { redirect_from?: unknown }).redirect_from;
+    for (const f of Array.isArray(from) ? from : typeof from === 'string' ? [from] : []) {
+      const path = String(f).trim().replace(/^\/+|\/+$/g, '');
+      if (path) out.push({ params: { from: path }, props: { to: urlFor(r, idx) } });
+    }
+  }
+  return out;
+}
+const { to } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Moved</title>
+    <link rel="canonical" href={to} />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content={`0; url=${to}`} />
+    <script is:inline define:vars={{ to }}>location.replace(to);</script>
+  </head>
+  <body><p>This moved to <a href={to}>{to}</a>.</p></body>
+</html>

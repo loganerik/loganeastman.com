@@ -52,6 +52,11 @@ export function contextFor(index: VaultIndex, depth = 0): RenderContext {
   };
 }
 
+/** Render a piece of Markdown with the vault's link rules (a note's words once its photos are taken out). */
+export async function renderText(body: string, index?: VaultIndex): Promise<Rendered> {
+  return renderMarkdown(body, contextFor(index ?? (await getIndex())));
+}
+
 export async function renderRecord(r: VaultRecord, index?: VaultIndex): Promise<Rendered> {
   const idx = index ?? (await getIndex());
   let p = cache.get(r);

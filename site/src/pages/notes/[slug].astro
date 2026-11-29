@@ -10,6 +10,8 @@ import { renderRecord } from '../../lib/render';
 import { urlFor, slugOf } from '../../lib/urls';
 import BackLink from '../../components/site/BackLink.astro';
 import { plain } from '../../lib/share/data';
+import { photosOf } from '../../lib/photos';
+import Prints from '../../components/art/Prints.astro';
 import type { Feed } from '@lem/vault-core';
 export async function getStaticPaths() {
   const idx = await index();
@@ -18,6 +20,9 @@ export async function getStaticPaths() {
 const idx = await index();
 const post = idx.byPath.get(Astro.props.path) as Rec<Feed>;
 const r = await renderRecord(post, idx);
+// a note with photos opens on the photos themselves, laid out large; the slip below carries the words
+const split = photosOf(post, idx);
+const cut = post.data.artwork?.treatment === 'cutout' && !!post.data.artwork?.clip;
 const about = post.data.about ? idx.resolve(post.data.about) : undefined;
 const posts = feedPosts(idx);
 const i = posts.findIndex((p) => p.path === post.path);
@@ -26,7 +31,10 @@ const older = posts[i + 1];
 ---
 <Base title={post.data.title ?? plain(post.body).slice(0, 70)} description={about?.public ? `${plain(post.body)} · ${(about.data as { title?: string }).title ?? ''}` : r.excerpt} type="article" image={`/og/notes/${slugOf(post)}.png`} minimal>
   <div class="wrap one">
-    <div data-article><FeedSlip post={post} link={false} share /></div>
+    <div data-article class={split.photos.length && !cut ? 'one__photos' : undefined}>
+      {split.photos.length > 0 && !cut && <Prints photos={split.photos} seed={post.data.id} mode="page" />}
+      <FeedSlip post={post} link={false} share photos={false} />
+    </div>
     {about?.public && about.type !== 'item' && <p class="mono muted">About <a href={urlFor(about)}>{(about.data as { title?: string }).title}</a></p>}
     <OwnerOnly><InlineEdit client:only="preact" recordId={post.data.id} title={post.data.title ?? r.excerpt.slice(0, 40)} type="feed" /></OwnerOnly>
     <BackLink href="/notes/" label="Notes" />
@@ -39,6 +47,7 @@ const older = posts[i + 1];
 </Base>
 <style>
   .one { padding-top: var(--space-6); display: grid; gap: var(--space-4); justify-items: center; }
+  .one__photos { width: 100%; display: grid; gap: var(--space-4); justify-items: center; }
   .pager { display: flex; gap: var(--space-4); margin-top: var(--space-5); }
   .pager a { text-decoration: none; }
 </style>
