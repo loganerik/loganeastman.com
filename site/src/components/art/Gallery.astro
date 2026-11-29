@@ -110,7 +110,14 @@ const arPhone = many ? Math.min(ar, Math.max(0.75, Math.min(...photos.map((p) =>
     at = (i + group.length) % group.length;
     const a = group[at]!;
     const img = dlg!.querySelector<HTMLImageElement>('.lightbox__img')!;
-    img.src = a.href;
+    // show the copy already on the page at once, then swap in the full-size photo when it has arrived
+    const shown = a.querySelector('img')?.currentSrc;
+    img.src = shown || a.href;
+    if (shown && shown !== a.href) {
+      const full = new Image();
+      full.onload = () => { if (group[at] === a) img.src = a.href; };
+      full.src = a.href;
+    }
     img.alt = a.dataset.alt ?? '';
     img.width = Number(a.dataset.w) || 0;
     img.height = Number(a.dataset.h) || 0;

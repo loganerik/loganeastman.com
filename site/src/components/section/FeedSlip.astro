@@ -13,7 +13,8 @@ import ShareBar from '../site/ShareBar.astro';
 import { slugOf } from '../../lib/urls';
 import type { Item } from '@lem/vault-core';
 // a note's photos sit under its words, like the card of a note that links to something: the first photo on lists,
-// all of them as a click-through gallery on the note's own page (`photos="gallery"`)
+// all of them as a click-through gallery on the note's own page (`photos="gallery"`), and in the feed too when there
+// is more than one, so you can go through them without leaving the list
 interface Props { post: Rec<Feed>; link?: boolean; share?: boolean; photos?: 'first' | 'gallery' }
 const { post, link = true, share = false, photos: photoMode = 'first' } = Astro.props;
 const idx = await index();
@@ -44,7 +45,7 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
   {r.html.trim() && <div class="feed-slip__body prose" set:html={r.html} />}
   {gallery && (
     <div class={`feed-slip__photos ${r.html.trim() || post.data.title ? '' : 'feed-slip__photos--alone'}`}>
-      {photoMode === 'gallery'
+      {photoMode === 'gallery' || split.photos.length > 1
         ? <Gallery photos={split.photos} seed={post.data.id} />
         : <img class="feed-slip__photo" src={split.photos[0]!.thumb} width={split.photos[0]!.tw} height={split.photos[0]!.th} alt={split.photos[0]!.alt} loading="lazy" decoding="async" />}
     </div>
@@ -70,7 +71,7 @@ const date = fmtDate(post.data.date, { month: 'short', day: 'numeric', year: 'nu
   /* on the list the whole slip opens the note: the date's link stretches over it; links inside stay clickable */
   .feed-slip--link { position: relative; cursor: pointer; transition: transform var(--motion-fast) var(--ease-lift); }
   .feed-slip--link .feed-slip__meta a::after { content: ''; position: absolute; inset: 0; }
-  .feed-slip--link :global(.feed-slip__body a), .feed-slip--link .feed-card { position: relative; z-index: 1; }
+  .feed-slip--link :global(.feed-slip__body a), .feed-slip--link .feed-card, .feed-slip--link :global(.gallery) { position: relative; z-index: 1; }
   .feed-slip--link:hover { transform: translateY(-2px); }
   .feed-slip--link:has(.feed-slip__meta a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
   .feed-slip__title { font-size: var(--step-1); margin-bottom: var(--space-2); }
