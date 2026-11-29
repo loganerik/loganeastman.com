@@ -112,7 +112,7 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
       return { kind: shopPath ? 'product' : 'link', title, year: null, creator: shopPath ? brand : null, reasoning: 'page blocked; from the url', product: shopPath ? { brand, category, subtype: category === 'Apparel' ? apparelSubtype(title) : undefined, details: detailsFromUrl(capture.url) } : undefined };
     }
     if (!llm) {
-      if (!capture.url) return { kind: 'none', title: null, year: null, creator: null, reasoning: 'no url, no model' };
+      if (!capture.url) return capture.title && capture.intent === 'list' ? { kind: 'link', title: capture.title, year: null, creator: null, reasoning: 'named by the owner; no model' } : { kind: 'none', title: null, year: null, creator: null, reasoning: 'no url, no model' };
       return { kind: 'link', title: ty?.title ?? null, year: null, creator: null, reasoning: 'no model configured; filed as link' };
     }
     try {
@@ -120,7 +120,7 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
         name: 'identify',
         schema: identifySchema,
         system: SYSTEM_RULES,
-        user: `Owner's intent: ${capture.intent ?? 'unspecified'}\nURL: ${capture.url ?? '(none)'}\nPage title: ${facts?.title ?? ''}\nPage description: ${facts?.description ?? ''}\nSite: ${facts?.site_name ?? ''}\nJSON-LD: ${JSON.stringify(facts?.jsonld ?? []).slice(0, 2000)}\nOwner's note (do not rewrite): ${capture.why}\n\nWhat kind of thing is this (${ITEM_KINDS.join(', ')} or none for a bare thought)? Give the canonical title and year if it is a film/tv/book/album.`,
+        user: `Owner's intent: ${capture.intent ?? 'unspecified'}\nURL: ${capture.url ?? '(none)'}\nThe owner named it: ${capture.title ?? '(not given)'}\nPage title: ${facts?.title ?? ''}\nPage description: ${facts?.description ?? ''}\nSite: ${facts?.site_name ?? ''}\nJSON-LD: ${JSON.stringify(facts?.jsonld ?? []).slice(0, 2000)}\nOwner's note (do not rewrite): ${capture.why}\n\nWhat kind of thing is this (${ITEM_KINDS.join(', ')} or none for a bare thought)? Give the canonical title and year if it is a film/tv/book/album.`,
       });
     } catch (e) {
       if (e instanceof LlmRefusal) throw new NeedsOwner(`The model declined to classify this capture. What is it?`, ['film', 'tv', 'book', 'album', 'link', 'thought']);
@@ -182,6 +182,8 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
     else if (capture.intent === 'feed') fileAs = [{ target: 'feed' }];
     else if (capture.intent === 'review') fileAs = [{ target: 'review' }];
     else if (capture.intent === 'writing') fileAs = [{ target: 'writing' }];
+    // a Thing from the +: make the item; put it on its kind's usual list (films → watchlist) when there is one
+    else if (capture.intent === 'item') fileAs = defaultList ? [{ target: 'list', list: defaultList }] : [];
     else if (identity && defaultList) fileAs = [{ target: 'list', list: capture.list_hint ?? defaultList }];
     else if (kind === 'link' || kind === undefined) fileAs = [{ target: 'feed' }];
 
@@ -193,11 +195,11 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
             name: 'decide',
             schema: decideSchema,
             system: SYSTEM_RULES,
-            user: `The owner captured: ${capture.url ?? ''}\nPage title: ${facts?.title ?? ''}\nOwner's note: ${capture.why}\nCandidates:\n${resolved.candidates.map((c) => `- id=${c.id} ${c.title} (${c.year ?? '?'}, ${c.media_type})`).join('\n')}\nLists available: ${existingLists.join(', ')}\nPick the candidate the owner clearly means, or null if it is not clear. Suggest file_as targets (${capture.intent ? 'the owner chose ' + capture.intent : 'owner left it to you'}).`,
+            user: `The owner captured: ${capture.url ?? ''} ${capture.title ?? ''}\nPage title: ${facts?.title ?? ''}\nOwner's note: ${capture.why}\nCandidates:\n${resolved.candidates.map((c) => `- id=${c.id} ${c.title} (${c.year ?? '?'}, ${c.media_type})`).join('\n')}\nLists available: ${existingLists.join(', ')}\nPick the candidate the owner clearly means, or null if it is not clear. Suggest file_as targets (${capture.intent ? 'the owner chose ' + capture.intent : 'owner left it to you'}).`,
             effort: 'medium',
           });
           chosen = d.chosen_id;
-          if (!fileAs.length && d.file_as.length) fileAs = d.file_as.map((t) => (t === 'list' ? { target: 'list', list: d.list ?? defaultList } : { target: t })) as OrganizeDecision['file_as'];
+          if (!fileAs.length && capture.intent !== 'item' && d.file_as.length) fileAs = d.file_as.map((t) => (t === 'list' ? { target: 'list', list: d.list ?? defaultList } : { target: t })) as OrganizeDecision['file_as'];
         } catch (e) {
           if (!(e instanceof LlmRefusal)) throw e;
         }

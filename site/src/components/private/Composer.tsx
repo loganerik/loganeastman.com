@@ -15,7 +15,7 @@ import { extractMentions, ensurePeople } from './editor/mentions';
 type Kind = 'feed' | 'writing' | 'review' | 'list' | 'list-entry' | 'item' | 'person';
 const KINDS: Array<[Kind, string]> = [['feed', 'Note'], ['writing', 'Piece'], ['review', 'Review'], ['list', 'List'], ['list-entry', 'On a list'], ['item', 'Thing'], ['person', 'Person']];
 export interface Preset { mode?: string; list?: string; collection?: string; item?: string; itemKind?: string; itemTitle?: string; listTitle?: string }
-type Intent = '' | 'writing' | 'feed' | 'list' | 'review';
+type Intent = '' | 'writing' | 'feed' | 'list' | 'review' | 'item';
 
 export default function Composer({ preset, page = false }: { preset?: Preset; page?: boolean }) {
   const presetKind = (): Kind => preset?.mode === 'piece' ? 'writing' : preset?.mode === 'thought' ? 'feed' : preset?.mode === 'entry' ? 'list-entry' : preset?.mode === 'list' ? 'list' : preset?.mode === 'review' ? 'review' : 'feed';
@@ -35,9 +35,17 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
   const [intent, setIntent] = useState<Intent>('');
   const [listHint, setListHint] = useState(preset?.list ?? '');
   const [item, setItem] = useState<Picked | null>(preset?.item ? { id: preset.item, path: preset.item, title: preset.itemTitle ?? '', kind: preset.itemKind } : null);
+  const [fresh, setFresh] = useState<{ title?: string; url?: string } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const url = text.match(/https?:\/\/\S+/)?.[0] ?? '';
-  const capture = !!url || photos.length > 0;
+  const onList = kind === 'list-entry';
+  // Anything the sheet asks you to pick (what a list entry or a review is about) can also be something not on the site
+  // yet: a typed name or a pasted link goes to the agent, which looks it up, makes the record, and files it.
+  const picks = onList || kind === 'review';
+  const [lookup, setLookup] = useState(true); // a new Thing: let the agent fill in the facts instead of saving bare
+  const freshNow = picks ? fresh : null;
+  const url = freshNow?.url || (text.match(/https?:\/\/\S+/)?.[0] ?? '');
+  const capture = !!url || photos.length > 0 || !!freshNow || (kind === 'item' && lookup);
+  const captureIntent: Intent = onList ? 'list' : kind === 'review' ? 'review' : kind === 'item' ? 'item' : intent;
 
   const show = (k?: Kind, p?: Partial<Preset>) => {
     if (k) setKind(k);
@@ -61,7 +69,7 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
     return () => { removeEventListener('keydown', key); document.removeEventListener('click', click); };
   }, []);
 
-  const reset = () => { setText(''); setFm({}); setPeople([]); setTags([]); setPhotos([]); setEditing(null); setStatus(''); setItem(preset?.item ? item : null); };
+  const reset = () => { setText(''); setFm({}); setPeople([]); setTags([]); setPhotos([]); setEditing(null); setStatus(''); setItem(preset?.item ? item : null); setFresh(null); setLookup(true); };
   const close = () => { if (page) { location.href = document.referrer && !document.referrer.includes('/private/new') ? document.referrer : '/private/'; return; } setOpen(false); reset(); };
   const fields = fieldsFor(kind, cfg, (fm.kind as string) ?? 'link');
   const essentials = fields.essentials.filter((f) => f.key !== 'title' && f.key !== 'name' && f.key !== 'item' && f.key !== 'state');
@@ -72,6 +80,7 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
     const m = extractMentions(text);
     const allPeople = [...new Set([...people, ...m.people])];
     const allTags = [...new Set([...tags, ...m.tags])];
+    if (capture && kind === 'item' && !url && !photos.length && !String(fm.title ?? '').trim()) { setStatus('Give it a name or paste a link.'); return; }
     if (capture) {
       setBusy(true); setStatus('Sending…');
       try {
@@ -84,7 +93,7 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
           toast(`${photos.length} photo${photos.length > 1 ? 's' : ''} saved · approve for the wall from the editor`);
         } else {
           const why = m.body.replace(url, '').trim();
-          await api('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url, why, intent, list_hint: listHint || undefined, visibility: priv ? 'private' : 'public', people: allPeople, tags: allTags }) });
+          await api('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url: url || undefined, title: freshNow?.title ?? (kind === 'item' ? String(fm.title ?? '').trim() || undefined : undefined), why, intent: captureIntent, list_hint: listHint || undefined, visibility: priv ? 'private' : 'public', people: allPeople, tags: allTags }) });
           toast('Sent · the agent identifies it and files it; watch the inbox', { action: 'Inbox', onAction: () => { location.href = '/private/'; } });
         }
         close();
@@ -129,22 +138,27 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
       ) : (
         <>
           {titleField && kind !== 'feed' && <input class="composer__title" placeholder={titleField.label} value={String(fm.title ?? fm.name ?? '')} onInput={(e) => setFm({ ...fm, [titleField.key]: (e.target as HTMLInputElement).value })} />}
-          {kind === 'review' && (item ? <p class="composer__about">About <b>{item.title || item.path.split('/').pop()}</b> <button type="button" class="btn btn--small btn--soft" onClick={() => setItem(null)}>change</button></p> : <RecordPicker type="item" placeholder="What is it about? Start typing a title…" onChange={setItem} />)}
+          {kind === 'review' && (item ? <p class="composer__about">About <b>{item.title || item.path.split('/').pop()}</b> <button type="button" class="btn btn--small btn--soft" onClick={() => setItem(null)}>change</button></p>
+            : fresh ? <p class="composer__about">About <b>{fresh.title ?? fresh.url}</b> <span class="mono muted">new · the AI adds it</span> <button type="button" class="btn btn--small btn--soft" onClick={() => setFresh(null)}>change</button></p>
+            : <RecordPicker type="item" placeholder="What is it about? A title, or paste a link…" onChange={setItem} onNew={(q) => setFresh(/^https?:\/\//.test(q) ? { url: q } : { title: q })} />)}
+          {kind === 'item' && <label class="mono muted composer__lookup"><input type="checkbox" checked={lookup} onChange={(e) => setLookup((e.target as HTMLInputElement).checked)} /> Let the AI look it up and fill in the details (and file it on the right list)</label>}
           {kind === 'list-entry' && (
             <div class="fields fields--2">
-              <label class="field"><span class="field__label">Which list</span><select value={listHint} onChange={(e) => setListHint((e.target as HTMLSelectElement).value)}><option value="">Choose…</option>{lists.filter((l) => !item?.kind || kindsForList(l).length === 0 || kindsForList(l).includes(item.kind)).map((l) => <option value={l.path.split('/').pop()!}>{l.title ?? l.path}</option>)}</select></label>
-              <div class="field"><span class="field__label">What</span>{item ? <p class="composer__about"><b>{item.title || item.path.split('/').pop()}</b> {!preset?.item && <button type="button" class="btn btn--small btn--soft" onClick={() => setItem(null)}>change</button>}</p> : <RecordPicker type="item" placeholder="Start typing a title…" onChange={setItem} />}</div>
+              <label class="field"><span class="field__label">Which list</span><select value={listHint} onChange={(e) => setListHint((e.target as HTMLSelectElement).value)}><option value="">{fresh || url ? 'Let the AI pick' : 'Choose…'}</option>{lists.filter((l) => !item?.kind || kindsForList(l).length === 0 || kindsForList(l).includes(item.kind)).map((l) => <option value={l.path.split('/').pop()!}>{l.title ?? l.path}</option>)}</select></label>
+              <div class="field"><span class="field__label">What</span>{item ? <p class="composer__about"><b>{item.title || item.path.split('/').pop()}</b> {!preset?.item && <button type="button" class="btn btn--small btn--soft" onClick={() => setItem(null)}>change</button>}</p>
+                : fresh ? <p class="composer__about"><b>{fresh.title ?? fresh.url}</b> <span class="mono muted">new · the AI adds it</span> <button type="button" class="btn btn--small btn--soft" onClick={() => setFresh(null)}>change</button></p>
+                : <><RecordPicker type="item" placeholder="A title, or paste a link…" onChange={setItem} onNew={(q) => setFresh(/^https?:\/\//.test(q) ? { url: q } : { title: q })} /><span class="field__hint mono muted">Not on the site yet? Type its name or paste a link and the AI adds it.</span></>}</div>
             </div>
           )}
           <textarea ref={box} class="composer__box" rows={kind === 'feed' ? 5 : 3} value={text} placeholder={kind === 'feed' ? 'What is on your mind? A link or a photo here gets captured and filed.' : kind === 'list-entry' ? 'Why it is on the list (optional)' : kind === 'review' ? 'What you thought' : 'Start writing…'} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
             onPaste={(e) => { const files = [...(e.clipboardData?.files ?? [])].filter((f) => /^image\//.test(f.type)); if (files.length) { e.preventDefault(); setPhotos((p) => [...p, ...files]); } }} />
-          {capture ? (
+          {capture && !picks && kind !== 'item' ? (
             <div class="fields">
               <div class="chips"><span class="mono muted">File as</span>{([['', 'Let the agent decide'], ['list', 'A list'], ['feed', 'Note'], ['review', 'Review'], ['writing', 'Piece']] as Array<[Intent, string]>).map(([v, l]) => <button type="button" class="chip chip--small" aria-pressed={intent === v} onClick={() => setIntent(v)}>{l}</button>)}
                 {intent === 'list' && lists.length > 0 && <select class="sheet__select" value={listHint} onChange={(e) => setListHint((e.target as HTMLSelectElement).value)} aria-label="Which list"><option value="">Agent picks the list</option>{lists.map((l) => <option value={l.path.split('/').pop()!}>{l.title ?? l.path}</option>)}</select>}
               </div>
             </div>
-          ) : essentials.length > 0 && <div class="fields fields--2">{essentials.map((f) => <FieldRow key={f.key} f={f} fm={fm} onChange={(k, v) => setFm({ ...fm, [k]: v })} />)}</div>}
+          ) : !capture && essentials.length > 0 && <div class="fields fields--2">{essentials.map((f) => <FieldRow key={f.key} f={f} fm={fm} onChange={(k, v) => setFm({ ...fm, [k]: v })} />)}</div>}
           <div class="chips">
             <label class="btn btn--soft btn--small"><input type="file" accept="image/*" multiple hidden onChange={(e) => { setPhotos((p) => [...p, ...[...((e.target as HTMLInputElement).files ?? [])]]); (e.target as HTMLInputElement).value = ''; }} />+ Photo</label>
             {photos.map((f, i) => <span class="chip chip--small" key={i}>{f.name} <button type="button" class="chipin__x" aria-label="remove" onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}>×</button></span>)}

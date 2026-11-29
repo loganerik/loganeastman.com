@@ -14,7 +14,7 @@ const captureInput = z.object({
   why: z.string().trim().max(2000).optional().default(''),
   text: z.string().trim().max(5000).optional().default(''),
   title: z.string().trim().max(300).optional().default(''),
-  intent: z.enum(['writing', 'feed', 'list', 'review']).or(z.literal('')).optional(),
+  intent: z.enum(['writing', 'feed', 'list', 'review', 'item']).or(z.literal('')).optional(),
   list_hint: z.string().max(80).optional(),
   visibility: z.enum(['public', 'private']).optional().default('public'),
   people: z.array(z.string().max(80)).max(20).optional(),
@@ -37,7 +37,7 @@ export async function createCapture(env: AppEnv['Bindings'], input: z.infer<type
     const existing = await one<CaptureRow>(env.DB, 'SELECT * FROM captures WHERE client_id = ?', input.client_id);
     if (existing) return { capture: existing, created: false };
   }
-  if (!input.url && !input.why && !input.text) throw new Error('nothing to save');
+  if (!input.url && !input.why && !input.text && !input.title) throw new Error('nothing to save');
   const id = newId('cap');
   const t = now();
   await run(

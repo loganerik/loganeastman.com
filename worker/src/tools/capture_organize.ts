@@ -25,7 +25,7 @@ export const decisionSchema = z.object({
   title: z.string().optional(),
   year: z.number().int().optional(),
   url: z.string().optional(),
-  file_as: z.array(z.object({ target: z.enum(['list', 'feed', 'review', 'writing']), list: z.string().optional(), collection: z.string().optional() })).min(1),
+  file_as: z.array(z.object({ target: z.enum(['list', 'feed', 'review', 'writing']), list: z.string().optional(), collection: z.string().optional() })).min(0),
   visibility: z.enum(['public', 'private']).optional(),
   confidence: z.number().min(0).max(1).optional(),
   connections: z.array(z.object({ to: z.string(), kind: z.string().default('related'), reason: z.string().optional(), confidence: z.number().min(0).max(1).default(0.5) })).default([]),
