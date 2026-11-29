@@ -36,7 +36,7 @@ export const artwork = z.looseObject({
 export type Artwork = z.infer<typeof artwork>;
 
 const base = {
-  id: z.string().regex(/^[a-z]+_[0-9a-z]{12}$/),
+  id: z.string().regex(/^[a-z]+_[0-9a-z]{6,32}$/),
   visibility: visibility.default('public'),
   created: dateish.optional(),
   updated: dateish.optional(),

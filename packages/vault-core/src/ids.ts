@@ -27,7 +27,7 @@ export function newId(prefix: string): string {
   return `${prefix}_${randomBase32()}`;
 }
 
-export const ID_RE = /^[a-z]+_[0-9a-z]{12}$/;
+export const ID_RE = /^[a-z]+_[0-9a-z]{6,32}$/;
 export function isId(s: unknown): s is string {
   return typeof s === 'string' && ID_RE.test(s);
 }
