@@ -234,7 +234,7 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
               <button type="button" class="btn" aria-pressed={linkOpen} onClick={() => setLinkOpen(!linkOpen)}>Link</button>
               <button type="button" class="btn" onClick={() => rich.current?.cmd('ul')}>Bullets</button>
               <button type="button" class="btn" onClick={() => rich.current?.cmd('ol')}>Numbered</button>
-              <button type="button" class="btn" onClick={() => rich.current?.cmd('quote')}>Quote</button>
+              <button type="button" class="btn" onClick={() => rich.current?.cmd('quote')} title="Quote, or unquote. A review that ends on a quote shows it large and centred">Quote</button>
             </div>
           )}
           {linkOpen && <form class="chips" onSubmit={(e) => { e.preventDefault(); if (linkHref) rich.current?.cmd('link', { href: linkHref }); setLinkHref(''); setLinkOpen(false); }}><input class="picker__in" placeholder="https://…" value={linkHref} onInput={(e) => setLinkHref((e.target as HTMLInputElement).value)} autofocus /><button type="submit" class="btn btn--solid btn--small">Add link</button></form>}
@@ -291,7 +291,7 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
           <button type="button" onClick={() => rich.current?.cmd('code')} title="Inline code">{'</>'}</button>
           <button type="button" aria-pressed={linkOpen} onClick={() => setLinkOpen(!linkOpen)} title="Link">Link</button>
           <span class="toolbar__sep" />
-          <button type="button" onClick={() => rich.current?.cmd('quote')} title="Quote">“ ”</button>
+          <button type="button" onClick={() => rich.current?.cmd('quote')} title="Quote, or unquote. A review that ends on a quote shows it large and centred">“ ”</button>
           <button type="button" onClick={() => rich.current?.cmd('ul')} title="Bullet list">• List</button>
           <button type="button" onClick={() => rich.current?.cmd('ol')} title="Numbered list">1. List</button>
           <button type="button" onClick={() => rich.current?.cmd('hr')} title="Rule">—</button>

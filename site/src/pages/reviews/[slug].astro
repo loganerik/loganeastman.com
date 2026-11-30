@@ -98,9 +98,11 @@ const share = { url: Astro.url.pathname, title, image: `/og/reviews/${slugOf(rv)
   .rv__body { max-width: var(--measure); margin-inline: auto; scroll-margin-top: var(--space-4); }
   .rv__spoilers { color: var(--pink-ink); margin-bottom: var(--space-3); }
   .rv__prose { max-width: none; }
-  /* a closing line set entirely in emphasis reads as a pull quote: centred, larger, under a hairline */
-  .rv__prose > :global(p:last-child:has(> strong:only-child, > em:only-child)) { text-align: center; font-family: var(--font-display); font-size: var(--step-2); line-height: 1.3; margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--rule); text-wrap: balance; }
-  .rv__prose > :global(p:last-child:has(> strong:only-child, > em:only-child) strong) { font-weight: 400; }
+  /* a review that ends on a quote (the editor's Quote button) closes on it: centred, larger, under a hairline. Only a
+     quote does this, never an ordinary last paragraph, so it is always the writer's choice */
+  .rv__prose > :global(blockquote:last-child) { margin: var(--space-5) 0 0; padding: var(--space-4) 0 0; border: 0; border-top: 1px solid var(--rule); color: var(--ink); text-align: center; }
+  .rv__prose > :global(blockquote:last-child p) { font-family: var(--font-display); font-size: var(--step-2); line-height: 1.3; text-wrap: balance; }
+  .rv__prose > :global(blockquote:last-child strong) { font-weight: 400; }
   .rv__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; max-width: 52rem; margin-inline: auto; }
   @media (max-width: 759px) {
     .rv { padding-top: var(--space-3); }

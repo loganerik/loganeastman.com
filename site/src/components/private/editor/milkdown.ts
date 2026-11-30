@@ -7,6 +7,7 @@ import { listener, listenerCtx } from '@milkdown/kit/plugin/listener';
 import { history } from '@milkdown/kit/plugin/history';
 import { $node, $mark, $remark, $inputRule, callCommand, getMarkdown } from '@milkdown/kit/utils';
 import { InputRule } from '@milkdown/kit/prose/inputrules';
+import { lift } from '@milkdown/kit/prose/commands';
 import type { Node as MdNode, Parent } from 'mdast';
 
 // ---------- remark: text → custom mdast nodes ----------
@@ -149,7 +150,15 @@ export async function createRichEditor(root: HTMLElement, markdown: string, onCh
     editor,
     getMarkdown: () => editor.action(getMarkdown()),
     destroy: () => { editor.destroy(); },
-    cmd: (name, payload) => { const key = commands[name]; if (!key) return; editor.action(callCommand(key as never, (name === 'h2' ? 2 : name === 'h3' ? 3 : payload) as never)); },
+    cmd: (name, payload) => {
+      // Quote toggles: inside a quote it takes the text back out, otherwise it wraps the paragraph in one
+      if (name === 'quote' && editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx); const { $from } = view.state.selection;
+        for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'blockquote') { lift(view.state, view.dispatch); view.focus(); return true; }
+        return false;
+      })) return;
+      const key = commands[name]; if (!key) return; editor.action(callCommand(key as never, (name === 'h2' ? 2 : name === 'h3' ? 3 : payload) as never));
+    },
     insertEmbed: (target, label = '', src = '') => editor.action((ctx) => { const view = ctx.get(editorViewCtx); const node = embedNode.type(ctx).create({ target, label, src }); view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView()); view.focus(); }),
   };
 }
