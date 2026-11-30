@@ -29,6 +29,11 @@ const doneList = !!t?.done;
 const complete = t?.completion ? { label: t.completion.label ?? 'Mark done' } : undefined;
 const reviewFor = (e: (typeof entries)[number]) => { const r = reviewsOf(idx, e.item)[0]; return r ? { href: urlFor(r, idx), title: [starText(r.data.rating, idx.config.site.rating_scale), (r.data as { liked?: boolean }).liked ? '♥' : ''].filter(Boolean).join(' ') || 'Review' } : undefined; };
 const groups = queue ? [] : groupByCategory(idx, active);
+// a list kept by date reads in years: Watched by the year you saw each film, the Watchlist by the year it came out
+const yearOf = list.data.sort === 'finished-desc' ? (e: (typeof entries)[number]) => String(e.entry.data.finished ?? e.entry.data.added).slice(0, 4)
+  : list.data.sort === 'year-desc' ? (e: (typeof entries)[number]) => String((e.item.data as { year?: number }).year ?? '') : undefined;
+const years: Array<{ year: string; entries: typeof active }> = [];
+if (queue && yearOf) for (const e of active) { const y = yearOf(e) || 'Undated'; const last = years[years.length - 1]; if (last?.year === y) last.entries.push(e); else years.push({ year: y, entries: [e] }); }
 const categories = groups.map((g) => g.key);
 let i = 0;
 ---
@@ -37,7 +42,17 @@ let i = 0;
   {intro.html && <div class="prose intro" slot="intro" set:html={intro.html} />}
   <OwnerOnly><ListTools client:only="preact" listId={list.data.id} listTitle={list.data.title} visibility="public" /></OwnerOnly>
   {entries.length === 0 && <p class="muted">Nothing here yet.</p>}
-  {queue ? (
+  {queue && years.length ? (
+    <>
+      {years.length > 1 && <nav class="years mono" aria-label="Years">{years.map((g) => <a href={`#y${g.year}`}>{g.year}</a>)}</nav>}
+      {years.map((g) => (
+        <section class="year" id={`y${g.year}`}>
+          <div class="rule-label"><span>{g.year}<span class="year__n"> · {g.entries.length}</span></span></div>
+          <SectionGrid variant="rows">{g.entries.map((e) => <ListEntry e={e} complete={complete} doneList={doneList} review={reviewFor(e)} />)}</SectionGrid>
+        </section>
+      ))}
+    </>
+  ) : queue ? (
     <SectionGrid variant="rows">{active.map((e) => <ListEntry e={e} complete={complete} doneList={doneList} review={reviewFor(e)} />)}</SectionGrid>
   ) : (
     <div class="wishlist" data-wishlist>
@@ -147,6 +162,13 @@ let i = 0;
   .intro { margin-top: var(--space-3); color: var(--fg-muted); }
   .intro :global(h2) { font-size: var(--step-0); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: var(--mono-tracking); margin-top: var(--space-3); }
   .done { margin-top: var(--space-6); }
+  /* the years as a row of jump links, then a labelled section per year */
+  .years { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0 0 var(--space-4); font-size: 0.8rem; letter-spacing: 0.08em; }
+  .years a { text-decoration: none; color: var(--fg-muted); }
+  .years a:hover { color: var(--green); text-decoration: underline; }
+  .year { scroll-margin-top: var(--space-4); }
+  .year + .year { margin-top: var(--space-5); }
+  .year__n { color: var(--fg-muted); }
   .wishlist__bar { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
   .wishlist__tools { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
   .wishlist__select { font: inherit; font-family: var(--font-mono); font-size: 0.85rem; padding: 0.5rem 0.9rem; border-radius: 999px; border: 1px solid var(--rule); background: var(--paper); }

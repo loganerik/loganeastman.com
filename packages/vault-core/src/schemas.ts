@@ -120,7 +120,7 @@ export const listSchema = z.looseObject({
   type: z.literal('list'),
   list_type: z.string(),
   title: z.string(),
-  sort: z.enum(['added-desc', 'added-asc', 'finished-desc', 'title', 'manual']).default('added-desc'),
+  sort: z.enum(['added-desc', 'added-asc', 'finished-desc', 'year-desc', 'title', 'manual']).default('added-desc'),
   summary: z.string().optional(),
   form: listForm.optional(), // shape on the home wall; the wall chooses when unset
 });
