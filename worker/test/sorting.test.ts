@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { autoCutout } from '../src/media/policy';
 import { pickCategory, pickProductPhoto, smallCopy } from '../src/processor/photos';
 import { replicatePredict } from '../src/media/replicate';
+import { keepDerivedArtwork } from '../src/vault/ops';
+import { parseNote, serializeNote } from '@lem/vault-core';
 import type { LlmProvider, StructuredArgs } from '../src/processor/llm/provider';
 
 const fakeLlm = (answer: unknown | ((a: StructuredArgs<unknown>) => unknown)): LlmProvider & { calls: StructuredArgs<unknown>[] } => {
@@ -109,5 +111,22 @@ describe('replicatePredict', () => {
     const f = vi.fn(async (_i: RequestInfo | URL, init?: RequestInit) => { expect(JSON.parse(String(init?.body)).version).toBe('v9'); return Response.json({ id: 'p', status: 'starting' }); }) as unknown as typeof fetch;
     await replicatePredict({ REPLICATE_TOKEN: 't', KV: kv() }, 'someone/model:v9', {}, f);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('keepDerivedArtwork', () => {
+  const note = (art: Record<string, unknown> | undefined, body = 'Text.') => serializeNote({ id: 'post_abcdef12', type: 'writing', title: 'River', ...(art ? { artwork: art } : {}) }, body);
+  const withClip = note({ media: 'med_1279rkk095fw', treatment: 'cutout', full: '/m/med_1279rkk095fw/full-fb7f8840.webp', clip: '/m/med_1279rkk095fw/clip-b7a3984a.png', clip_size: [1200, 680] });
+  it('a text save from an editor opened before the cutout keeps the cutout (the river bug)', () => {
+    const stale = note({ media: 'med_1279rkk095fw', treatment: 'cutout', full: '/m/med_1279rkk095fw/full-fb7f8840.webp' }, 'Edited text.');
+    const out = parseNote(keepDerivedArtwork(withClip, stale));
+    expect(out.frontmatter.artwork).toMatchObject({ clip: '/m/med_1279rkk095fw/clip-b7a3984a.png', clip_size: [1200, 680] });
+    expect(out.body.trim()).toBe('Edited text.');
+  });
+  it('a new picture or no artwork is written as sent', () => {
+    const other = note({ media: 'med_aaaaaaaaaaaa', treatment: 'paper' });
+    expect(keepDerivedArtwork(withClip, other)).toBe(other);
+    const none = note(undefined);
+    expect(keepDerivedArtwork(withClip, none)).toBe(none);
   });
 });

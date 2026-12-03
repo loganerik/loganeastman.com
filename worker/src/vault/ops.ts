@@ -1,6 +1,6 @@
 // Declarative vault operations: serializable (they cross the Durable Object boundary) and applied against
 // the freshly read head so concurrent owner edits are absorbed instead of clobbered.
-import { setKeys, patchFrontmatter, parseNote } from '@lem/vault-core';
+import { setKeys, patchFrontmatter, parseNote, serializeNote } from '@lem/vault-core';
 
 export type VaultOp =
   | { op: 'create'; path: string; contents: string; ifAbsent?: boolean }
@@ -19,8 +19,11 @@ export function applyOp(op: VaultOp, current: { text: string; sha: string } | nu
       return { contents: op.contents, result: { path: op.path, status: 'added' } };
     case 'write':
       if (op.baseSha && current && current.sha !== op.baseSha) return { result: { path: op.path, status: 'conflict', reason: 'changed since read' } };
-      if (current && current.text === op.contents) return { result: { path: op.path, status: 'skipped', reason: 'unchanged' } };
-      return { contents: op.contents, result: { path: op.path, status: current ? 'changed' : 'added' } };
+      {
+        const contents = current ? keepDerivedArtwork(current.text, op.contents) : op.contents;
+        if (current && current.text === contents) return { result: { path: op.path, status: 'skipped', reason: 'unchanged' } };
+        return { contents, result: { path: op.path, status: current ? 'changed' : 'added' } };
+      }
     case 'setKeys': {
       if (!current) return { result: { path: op.path, status: 'skipped', reason: 'missing' } };
       const fm = parseNote(current.text).frontmatter;
@@ -67,4 +70,22 @@ export function applyOp(op: VaultOp, current: { text: string; sha: string } | nu
       if (!current) return { result: { path: op.path, status: 'skipped', reason: 'missing' } };
       return { contents: null, result: { path: op.path, status: 'deleted' } };
   }
+}
+
+/** Files the picture pipeline makes for an artwork (cutout, sizes); an editor never produces these itself. */
+const DERIVED = /^(clip|thumb|full|orig)(_size)?$/;
+
+/**
+ * An editor save carries the artwork it loaded. If the cutout (or a new size) landed after that, the save would erase
+ * it (the river cutout on "Comes Again Another Day" went this way). Same picture → keep the pipeline's files that the
+ * save leaves out. A different picture, or no artwork, is written as sent.
+ */
+export function keepDerivedArtwork(currentText: string, contents: string): string {
+  const cur = parseNote(currentText).frontmatter.artwork as Record<string, unknown> | undefined;
+  const next = parseNote(contents);
+  const art = next.frontmatter.artwork as Record<string, unknown> | undefined;
+  if (!cur || !art || typeof cur !== 'object' || typeof art !== 'object' || !cur.media || cur.media !== art.media) return contents;
+  const add = Object.keys(cur).filter((k) => DERIVED.test(k) && art[k] === undefined);
+  if (!add.length) return contents;
+  return serializeNote({ ...next.frontmatter, artwork: { ...art, ...Object.fromEntries(add.map((k) => [k, cur[k]])) } }, next.body);
 }
