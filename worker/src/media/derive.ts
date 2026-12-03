@@ -94,10 +94,11 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
       const src = ref.startsWith('url:') ? ref.slice(4) : providerUrl(ref, env.TMDB_IMAGE_URL || undefined);
       if (!src) return;
       // shops' CDNs often refuse non-browser requests: look like a browser, say where we came from
-      const res = await fetchImpl(src, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', ...(pageUrl ? { referer: pageUrl } : {}) }, redirect: 'follow' });
+      const res = await fetchImpl(src, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', accept: 'image/webp,image/png,image/jpeg;q=0.9,image/gif;q=0.5' /* no AVIF: we cannot measure or resize it */, ...(pageUrl ? { referer: pageUrl } : {}) }, redirect: 'follow' });
       if (!res.ok) throw new Error(`artwork ${res.status} ${src}`);
       buf = await res.arrayBuffer();
-      ext = (res.headers.get('content-type') ?? '').includes('png') ? 'png' : 'jpg';
+      const ct = res.headers.get('content-type') ?? '';
+      ext = ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : ct.includes('gif') ? 'gif' : 'jpg';
     }
     let dims = readDims(buf);
     if (width && env.IMAGES && dims && dims[0] > width) {
@@ -112,7 +113,7 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
     }
     const h = await hash8(buf);
     const key = `derived/${media!.id}/${variant}-${h}.${ext}`;
-    await env.MEDIA.put(key, buf, { httpMetadata: { contentType: ext === 'webp' ? 'image/webp' : ext === 'png' ? 'image/png' : 'image/jpeg' } });
+    await env.MEDIA.put(key, buf, { httpMetadata: { contentType: contentTypeFor(ext) } });
     await run(env.DB, 'INSERT OR REPLACE INTO media_variants (media_id, variant, r2_key, hash8, width, height, status, provider, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', media!.id, variant, key, h, dims?.[0] ?? null, dims?.[1] ?? null, 'ready', ref.split(':')[0], now());
     sets.push({ at: ['artwork', variant], value: `/m/${media!.id}/${variant}-${h}.${ext}` });
     if (dims) sets.push({ at: ['artwork', `${variant}_size`], value: dims });
@@ -136,25 +137,27 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
       await handOffToMac(env, recordId, job.record_path, src, (e as Error).message);
       return { media_id: media.id, sets: [], handed_off: true } as { media_id: string; sets: Array<{ at: string[]; value: unknown }> };
     }
+    const recMeta = await one<{ kind: string | null; type: string | null }>(env.DB, 'SELECT kind, type FROM records WHERE id = ?', recordId);
+    const recKind = recMeta?.kind;
+    // on a product's own page the picture found by rendering it is the product shot: it gets cut out like any other
+    const productShot = recKind === 'product' && foundSource === 'found-page';
     if (foundSource) {
       sets.push({ at: ['artwork', 'source'], value: foundSource });
-      // a picture lifted from a rendered page (a map, a chart, a screenshot) reads best whole, as a paper clipping;
-      // "Cut out the subject" in the editor still cuts one out on request
+      // a picture lifted from a rendered page (a map, a chart, a screenshot) reads best whole, as a paper clipping
+      // until a cutout arrives; "Cut out the subject" in the editor still cuts one out on request
       if (foundSource === 'found-page' || foundSource === 'found-screenshot') sets.push({ at: ['artwork', 'treatment'], value: 'paper' });
       else if (foundSource !== 'found-og') sets.push({ at: ['artwork', 'treatment'], value: 'cover' });
     }
     // a product shot or page picture gets cut out like an upload would (a found logo or icon stays a cover)
-    const recMeta = await one<{ kind: string | null; type: string | null }>(env.DB, 'SELECT kind, type FROM records WHERE id = ?', recordId);
-    const recKind = recMeta?.kind;
     const art = (JSON.parse(recRow?.frontmatter_json ?? '{}') as { artwork?: { treatment?: string } }).artwork ?? {};
     // pieces and posts get cut out like things do; set `treatment: paper` on the record to keep a picture whole
-    if (!['book', 'album', 'film', 'tv'].includes(recKind ?? '') && (!foundSource || foundSource === 'found-og') && (!art.treatment || art.treatment === 'cutout')) {
+    if (!['book', 'album', 'film', 'tv'].includes(recKind ?? '') && (!foundSource || foundSource === 'found-og' || productShot) && (!art.treatment || art.treatment === 'cutout' || (productShot && art.treatment === 'paper'))) {
       const provider = clipProvider(env);
       await run(env.DB, "INSERT OR REPLACE INTO media_variants (media_id, variant, status, provider, params_json, updated_at) VALUES (?, 'clip', 'pending', ?, '{}', ?)", media.id, provider, now());
       await enqueue(env, 'derive_clip', media.id, `clip:${media.id}:auto`, { record_path: job.record_path, media_id: media.id, provider, params: {} }, 5_000);
     }
   }
   if (job.logo) await put('clip', job.logo);
-  await vaultCommit(env, { message: `agent: artwork for ${job.record_path.split('/').pop()?.replace(/\.md$/, '')}`, ops: [{ op: 'setIn', path: job.record_path, sets }], jobId: `media:${recordId}` });
+  await vaultCommit(env, { message: `agent: artwork for ${job.record_path.split('/').pop()?.replace(/\.md$/, '')}`, ops: [{ op: 'setIn', path: job.record_path, sets }], jobId: `media:${recordId}:${String(sets.find((x) => x.at[1] === 'full')?.value ?? sets.find((x) => x.at[1] === 'clip')?.value ?? 'none')}` }); // a new picture is a new commit
   return { media_id: media.id, sets };
 }

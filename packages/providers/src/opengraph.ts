@@ -36,6 +36,56 @@ export async function fetchPageFacts(url: string, fetchImpl: FetchLike = (i, o) 
   }
 }
 
+/** Shopify stores answer `/products/<handle>.js` with the product as JSON even when the page itself sits behind a
+ *  bot wall ("Verifying your connection..."). Gives the title, brand (vendor), price, product type and the shop's own
+ *  product shot. Null for anything that is not a Shopify product. */
+export async function shopifyFacts(url: string, fetchImpl: FetchLike = (i, o) => fetch(i, o), opts: { timeoutMs?: number; via?: string } = {}): Promise<PageFacts | null> {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const m = /\/products\/([^/?#]+)/.exec(u.pathname);
+  if (!m || PRIVATE_HOST.test(u.hostname)) return null;
+  const at = (path: string) => (opts.via ? `${opts.via}/${u.host}${path}` : `${u.origin}${path}`);
+  const get = async (path: string) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 8_000);
+    try {
+      const res = await fetchImpl(at(path), { signal: ctl.signal, redirect: 'follow', headers: { accept: 'application/json' } });
+      if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
+      return (await res.json()) as Record<string, unknown>;
+    } catch { return null; } finally { clearTimeout(t); }
+  };
+  const p = await get(`/products/${m[1]!.replace(/\.(js|json)$/, '')}.js`);
+  if (!p || typeof p.title !== 'string') return null;
+  const cart = await get('/cart.js'); // the store's currency lives on the cart, not the product
+  const currency = typeof cart?.currency === 'string' ? cart.currency : undefined;
+  const abs = (s: unknown) => (typeof s === 'string' && s ? (s.startsWith('//') ? `https:${s}` : s) : undefined);
+  const prices = ((p.variants as Array<{ price?: number }> | undefined) ?? []).map((v) => v.price).filter((x): x is number => typeof x === 'number');
+  const cents = typeof p.price === 'number' && (!prices.length || new Set(prices).size === 1) ? p.price : undefined;
+  const vendor = typeof p.vendor === 'string' && p.vendor.trim() ? p.vendor.trim() : undefined;
+  const type = typeof p.type === 'string' && p.type.trim() ? p.type.trim() : undefined;
+  const desc = typeof p.description === 'string' ? p.description.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400) : undefined;
+  return {
+    url, final_url: url, title: p.title, description: desc || undefined, image: abs(p.featured_image) ?? abs((p.images as unknown[] | undefined)?.[0]),
+    site_name: vendor, type: 'product', jsonld: [], html_title: p.title,
+    product: { brand: vendor, category: type, ...(cents !== undefined && (!currency || currency.toUpperCase() === 'USD') ? { price: cents / 100, currency: currency ?? 'USD' } : {}) },
+  };
+}
+
+const CHALLENGE_PAGE = /security checkpoint|just a moment|verifying your connection|checking your browser|access denied|attention required|are you a human|verify you are|bot verification|captcha|request blocked|pardon our interruption/i;
+/** A bot wall, not the page: its title is the wall's own ("Just a moment...", "Verifying your connection..."). */
+export const isChallengePage = (f: PageFacts | null | undefined): boolean => !!f && (CHALLENGE_PAGE.test(f.title ?? '') || CHALLENGE_PAGE.test(f.html_title ?? '') || (f.description ?? '').startsWith('fetch failed'));
+
+/** fetchPageFacts, then the Shopify product feed when the page was a wall, failed, or gave no price. */
+export async function fetchPageFactsOrShop(url: string, fetchImpl: FetchLike = (i, o) => fetch(i, o), opts: { timeoutMs?: number; maxBytes?: number; via?: string } = {}): Promise<PageFacts> {
+  let facts: PageFacts;
+  try { facts = await fetchPageFacts(url, fetchImpl, opts); } catch (e) { facts = { url, final_url: url, jsonld: [], description: `fetch failed: ${(e as Error).message}` }; }
+  if (!/\/products\//.test(url) || (facts.product?.price !== undefined && !isChallengePage(facts))) return facts;
+  const shop = await shopifyFacts(facts.final_url || url, fetchImpl, opts).catch(() => null);
+  if (!shop) return facts;
+  if (isChallengePage(facts)) return shop;
+  return { ...facts, title: facts.title ?? shop.title, image: facts.image ?? shop.image, site_name: facts.site_name ?? shop.site_name, product: { ...shop.product, ...Object.fromEntries(Object.entries(facts.product ?? {}).filter(([, v]) => v !== undefined && v !== '')) } };
+}
+
 function concat(chunks: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
   let o = 0;

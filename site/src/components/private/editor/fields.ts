@@ -50,7 +50,7 @@ export function fieldsFor(type: string, cfg: Config | null, kind?: string): Fiel
       const kindF: Field = { key: 'kind', label: 'What it is', kind: 'select', options: Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label })), hint: k === 'link' ? 'Not a link? Change it to a book, film or album and the file moves with it' : undefined };
       return {
         essentials: [{ key: 'title', label: KIND_LABELS[k] ? `${KIND_LABELS[k]} title` : 'Title', kind: 'text' }, kindF, ...(byKind[k] ?? [])],
-        more: [...(k === 'product' ? [{ key: 'category', label: 'Category', kind: 'text' as const }, { key: 'subtype', label: 'Type', kind: 'text' as const, placeholder: 'Socks, T-shirts…' }, { key: 'details', label: 'Size, colour', kind: 'text' as const }, { key: 'url', label: 'Shop link', kind: 'text' as const }] : []), { key: 'finished', label: 'Finished on', kind: 'date' }, vis, tagsF, peopleF, slugF],
+        more: [...(k === 'product' ? [{ key: 'category', label: 'Category', kind: 'text' as const, placeholder: 'Apparel, Home…', hint: 'The section it sits under on a list' }, { key: 'subtype', label: 'Type', kind: 'text' as const, placeholder: 'Socks, T-shirts…', hint: 'Shown above the name; with no Category it names the section' }, { key: 'details', label: 'Size, colour', kind: 'text' as const }, { key: 'url', label: 'Shop link', kind: 'text' as const }] : []), { key: 'finished', label: 'Finished on', kind: 'date' }, vis, tagsF, peopleF, slugF],
       };
     }
     case 'person': return { essentials: [{ key: 'name', label: 'Name', kind: 'text' }], more: [{ key: 'public_alias', label: 'Name shown publicly', kind: 'text', hint: 'Used when the site is set to show aliases' }, vis] };

@@ -2,7 +2,7 @@
 // Each step's output is stored in job_steps so a retry resumes instead of redoing (and never duplicates).
 import { z } from 'zod';
 import type { Env } from '../env';
-import { fetchPageFacts, hintFromUrl, titleYearFrom, judge, Tmdb, OpenLibrary, MusicBrainz, apparelSubtype, guessCategory, detailsFromUrl, isbnIn, bookTitleFrom, type PageFacts, type Match } from '@lem/providers';
+import { fetchPageFactsOrShop, isChallengePage, hintFromUrl, titleYearFrom, judge, Tmdb, OpenLibrary, MusicBrainz, apparelSubtype, guessCategory, detailsFromUrl, isbnIn, bookTitleFrom, type PageFacts, type Match } from '@lem/providers';
 import type { Identity } from './enrich';
 import { ITEM_KINDS, newId } from '@lem/vault-core';
 import { one, run, now, json } from '../db';
@@ -23,8 +23,7 @@ export class NonRetryable extends Error {}
 type Steps = Record<string, unknown>;
 
 /** Titles a bot wall serves instead of the page: nothing on such a page is a fact about the thing. */
-const CHALLENGE = /security checkpoint|just a moment|access denied|attention required|are you a human|verify you are|bot verification|captcha|request blocked|pardon our interruption/i;
-const isChallenge = (f: PageFacts | null | undefined) => !!f && (CHALLENGE.test(f.title ?? '') || CHALLENGE.test(f.html_title ?? '') || (f.description ?? '').startsWith('fetch failed'));
+const isChallenge = isChallengePage;
 
 async function step<T>(env: Env, jobId: string, name: string, steps: Steps, fn: () => Promise<T>): Promise<T> {
   if (name in steps) return steps[name] as T;
@@ -39,10 +38,11 @@ const identifySchema = z.object({
   title: z.string().nullable(),
   year: z.number().int().nullable(),
   creator: z.string().nullable(),
+  category: z.string().nullable().describe('for a product: the section of a list it belongs in; null otherwise'),
   confidence: z.number().min(0).max(1).describe('how sure you are of the kind; below 0.5 the owner is asked'),
   reasoning: z.string(),
 });
-type Identified = Omit<z.infer<typeof identifySchema>, 'confidence'> & { confidence?: number; isbn?: string; product?: { brand?: string; category?: string; subtype?: string; details?: string } };
+type Identified = Omit<z.infer<typeof identifySchema>, 'confidence' | 'category'> & { confidence?: number; isbn?: string; product?: { brand?: string; category?: string; subtype?: string; details?: string } };
 const KIND_OPTIONS = ['film', 'tv', 'book', 'album', 'product', 'place', 'link', 'thought'];
 /** The owner answered a kind question in the inbox: "Owner answered: book" is appended to the capture's text. */
 function answeredKind(text: string | null): Identified['kind'] | null {
@@ -68,13 +68,17 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
   for (const r of await env.DB.prepare('SELECT step, output_json FROM job_steps WHERE job_id = ? AND status = ?').bind(job.id, 'done').all<{ step: string; output_json: string }>().then((x) => x.results))
     steps[r.step] = json(r.output_json, null);
   const cfg = await loadVaultConfig(env);
+  // the sections a thing can sit under: the configured ones, then any the owner has already used on a thing
+  const used = await env.DB.prepare("SELECT DISTINCT json_extract(frontmatter_json, '$.category') AS c FROM records WHERE kind = 'product' AND json_extract(frontmatter_json, '$.category') IS NOT NULL").all<{ c: string }>().then((x) => x.results.map((r) => String(r.c).trim())).catch(() => [] as string[]);
+  const sections = [...new Set([...cfg.site.categories.map((c) => c.key), ...used])].filter((k) => k && k !== 'Other');
   const llm = llmFor(env);
 
   // 1. facts from the page
   const facts = await step<PageFacts | null>(env, job.id, 'fetch_source', steps, async () => {
     if (!capture.url) return null;
     try {
-      return await fetchPageFacts(capture.url, fetchImpl, { via: env.PAGE_PROXY_URL || undefined });
+      // a Shopify page behind a bot wall still answers /products/<handle>.js: title, brand, price, picture
+      return await fetchPageFactsOrShop(capture.url, fetchImpl, { via: env.PAGE_PROXY_URL || undefined });
     } catch (e) {
       return { url: capture.url, final_url: capture.url, jsonld: [], description: `fetch failed: ${(e as Error).message}` };
     }
@@ -151,13 +155,16 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
       return { kind: 'link', title: ty?.title ?? null, year: null, creator: null, confidence: 0.5, reasoning: 'no model configured; filed as link' };
     }
     try {
-      const r = await llm.structured({
+      const r0 = await llm.structured({
         name: 'identify',
         schema: identifySchema,
         system: SYSTEM_RULES,
-        user: `Owner's intent: ${capture.intent || 'unspecified (sort it yourself)'}\nURL: ${capture.url ?? '(none)'}\nThe owner named it: ${capture.title ?? '(not given)'}\nPage title: ${usable?.title ?? ''}\nPage description: ${usable?.description ?? ''}\nSite: ${usable?.site_name ?? ''}\nJSON-LD: ${JSON.stringify(usable?.jsonld ?? []).slice(0, 2000)}\nOwner's note (do not rewrite): ${capture.why}\n\nWhat kind of thing is this (${ITEM_KINDS.join(', ')} or none for a bare thought)? A page selling or describing one book, film, series or album is that thing, not a link (a shop listing for a book is a book). Give the canonical title (no shop name, no author in it) and year if it is a film/tv/book/album, and the author/artist as creator.`,
+        user: `Owner's intent: ${capture.intent || 'unspecified (sort it yourself)'}\nURL: ${capture.url ?? '(none)'}\nThe owner named it: ${capture.title ?? '(not given)'}\nPage title: ${usable?.title ?? ''}\nPage description: ${usable?.description ?? ''}\nSite: ${usable?.site_name ?? ''}\nJSON-LD: ${JSON.stringify(usable?.jsonld ?? []).slice(0, 2000)}\nOwner's note (do not rewrite): ${capture.why}\n\nWhat kind of thing is this (${ITEM_KINDS.join(', ')} or none for a bare thought)? A page selling or describing one book, film, series or album is that thing, not a link (a shop listing for a book is a book). Give the canonical title (no shop name, no author in it) and year if it is a film/tv/book/album, and the author/artist as creator. If it is a product, give its category: one of ${sections.join(', ')} when one fits, else a short plural shoppers' word (Accessories, Kitchenware); null for anything that is not a product.`,
       });
-      if (auto && r.confidence < 0.5) throw new NeedsOwner(`I could not tell what this is${r.title ? ` (my best guess: ${r.kind === 'none' ? 'a thought' : r.kind}, "${r.title}")` : ''}. What is it?`, KIND_OPTIONS);
+      const { category: cat, ...rest } = r0;
+      const known = sections.find((x) => x.toLowerCase() === cat?.trim().toLowerCase());
+      const r: Identified = { ...rest, ...(rest.kind === 'product' && cat?.trim() ? { product: { category: known ?? cat.trim() } } : {}) };
+      if (auto && rest.confidence < 0.5) throw new NeedsOwner(`I could not tell what this is${r.title ? ` (my best guess: ${r.kind === 'none' ? 'a thought' : r.kind}, "${r.title}")` : ''}. What is it?`, KIND_OPTIONS);
       return r;
     } catch (e) {
       if (e instanceof LlmRefusal) throw new NeedsOwner(`The model declined to classify this capture. What is it?`, KIND_OPTIONS);
@@ -256,7 +263,8 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
     const hintP = identified.product;
     const brandGuess = kind === 'product' ? hintP?.brand ?? identified.creator ?? undefined : undefined;
     const titleForGuess = identified.title ?? usable?.title ?? '';
-    const category = usable?.product?.category ?? hintP?.category ?? (kind === 'product' ? guessCategory(titleForGuess) : undefined);
+    // the model's pick comes from the site's own sections, so it wins over a shop's raw category
+    const category = hintP?.category ?? (kind === 'product' ? guessCategory(titleForGuess) ?? await pickCategory(llm, sections, { title: titleForGuess, brand: brandGuess ?? usable?.product?.brand, shopType: usable?.product?.category, description: usable?.description, url: capture.url }) : undefined) ?? usable?.product?.category;
     const og = !identity && (usable || hintP || brandGuess)
       ? { og_image: usable?.image, site_name: usable?.site_name, description: usable?.description,
           product: !bookFromPage && (usable?.product || usable?.title || hintP || brandGuess)
@@ -270,6 +278,23 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
   // 5+6. enrich + commit happen inside capture_organize (the same tool an external agent would call)
   const result = await callTool({ env, principal: { kind: 'builtin' } }, 'capture_organize', { capture_id: capture.id, decision });
   await run(env.DB, "UPDATE captures SET status = 'done', result_json = ?, error = NULL, updated_at = ? WHERE id = ?", JSON.stringify(result), now(), capture.id);
+}
+
+/** A product the identify step left without a section (bot wall, no model pick): one small model call files it under
+ *  one of the site's sections, else a short shoppers' word. Never "Other": that is what the owner complained about. */
+async function pickCategory(llm: ReturnType<typeof llmFor>, sections: string[], t: { title: string; brand?: string; shopType?: string; description?: string; url?: string | null }): Promise<string | undefined> {
+  if (!llm || !t.title) return undefined;
+  try {
+    const r = await llm.structured({
+      name: 'categorize',
+      schema: z.object({ category: z.string() }),
+      system: 'You file products on a personal wishlist into sections. Answer with the section name only.',
+      user: `Product: ${t.title}\nBrand: ${t.brand ?? '?'}\nShop's own type: ${t.shopType ?? '?'}\nDescription: ${(t.description ?? '').slice(0, 300)}\nURL: ${t.url ?? ''}\n\nSections: ${sections.join(', ')}. Pick the one that fits; if none fits, give a short plural shoppers' word (Accessories, Kitchenware, Wellness). Never "Other".`,
+    });
+    const c = r.category.trim();
+    if (!c || /^other$/i.test(c)) return undefined;
+    return sections.find((x) => x.toLowerCase() === c.toLowerCase()) ?? c;
+  } catch { return undefined; }
 }
 
 export async function askOwner(env: Env, capture: { id: string }, q: NeedsOwner, askedBy = 'builtin'): Promise<void> {

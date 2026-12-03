@@ -16,7 +16,7 @@ if [[ ! -x "$WORK/clip" || "$DIR/clip.swift" -nt "$WORK/clip" ]]; then rm -f "$W
 fq=$(curl -sS "${AUTH[@]}" "$SITE/api/media/fetch-queue")
 echo "$fq" | python3 -c '
 import sys,json
-for q in json.load(sys.stdin).get("queue",[]): print(q["id"], q["upload"], q["url"])' | while read -r fid up url; do
+for q in json.loads(sys.stdin.read(),strict=False).get("queue",[]): print(q["id"], q["upload"], q["url"])' | while read -r fid up url; do
   src="$WORK/$fid.bin"
   fail() { echo "fetch failed for $fid: $1"; curl -sS "${AUTH[@]}" -X POST -H 'content-type: application/json' -d "{\"reason\":\"$1\"}" "$SITE${up}/failed" >/dev/null; rm -f "$src"; }
   ctype=$(curl -sSL --compressed --max-time 60 -o "$src" -w '%{content_type}' "$url" || true)
@@ -46,7 +46,7 @@ done
 queue=$(curl -sS "${AUTH[@]}" "$SITE/api/media/clip-queue")
 echo "$queue" | python3 -c '
 import sys,json
-for q in json.load(sys.stdin)["queue"]: print(q["media_id"], q["original"], q["upload"], json.dumps(q.get("params",{})))' | while read -r id orig up params; do
+for q in json.loads(sys.stdin.read(),strict=False).get("queue",[]): print(q["media_id"], q["original"], q["upload"], json.dumps(q.get("params",{})))' | while read -r id orig up params; do
   src="$WORK/$id.src"; out="$WORK/$id.png"
   curl -sS "${AUTH[@]}" -o "$src" "$SITE$orig" || continue
   flags=()
