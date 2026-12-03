@@ -2,6 +2,13 @@
   "name": "@lem/vault-core",
   "version": "0.1.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "yaml": "^2.9.1", "zod": "^4.6.7" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./urls": "./src/urls.ts",
+    "./slug": "./src/slug.ts"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
 }

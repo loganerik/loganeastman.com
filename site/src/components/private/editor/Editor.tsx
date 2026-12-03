@@ -20,6 +20,8 @@ import { peopleFromRelated } from './fields';
 import { loadDraft, saveDraft, clearDraft, type Draft } from './drafts';
 import { createRichEditor, isLossy, type RichEditor } from './milkdown';
 import CoverPanel from './CoverPanel';
+import AddressLine from './AddressLine';
+import { ADDRESSABLE } from '@lem/vault-core/urls';
 
 
 const theme = EditorView.theme({
@@ -158,10 +160,13 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
       const newPeople = extractMentions(bodyRef.current).people.filter((p) => !peopleFromRelated(fm.related).includes(p));
       if (newPeople.length) await ensurePeople(newPeople);
       if (merged.tags !== fm.tags || merged.related !== fm.related) setFm((f) => ({ ...f, tags: merged.tags, related: merged.related }));
-      const r = await api<{ sha: string; status: string; path?: string }>(`/api/records/${rec.id}`, { method: 'PUT', body: JSON.stringify({ frontmatter: merged, body: bodyRef.current, base_sha: override?.baseSha ?? sha ?? undefined }) });
+      const r = await api<{ sha: string; status: string; path?: string; forwarded?: string | null; redirect_from?: string[] | null }>(`/api/records/${rec.id}`, { method: 'PUT', body: JSON.stringify({ frontmatter: merged, body: bodyRef.current, base_sha: override?.baseSha ?? sha ?? undefined }) });
       setSha(r.sha); setDirty(false); setConflict(null); setSavedOnce(true); await clearDraft(rec.id);
-      if (r.path && r.path !== rec.path) setRec({ ...rec, path: r.path }); // the kind changed: the file moved folders
-      setStatus(r.status === 'skipped' ? 'No changes' : r.status === 'moved' ? `Saved · now a ${humanKind({ type: 'item', kind: String(merged.kind) }).toLowerCase()}` : `Saved ${new Date().toLocaleTimeString()} · live in a couple of minutes`);
+      // what was written is the new baseline (the address line compares against it); a moved address now forwards
+      const written = { ...merged, ...(r.redirect_from ? { redirect_from: r.redirect_from } : {}) };
+      if (r.redirect_from) setFm((f) => ({ ...f, redirect_from: r.redirect_from }));
+      setRec({ ...rec, frontmatter: written, ...(r.path && r.path !== rec.path ? { path: r.path } : {}) }); // the kind changed: the file moved folders
+      setStatus(r.status === 'skipped' ? 'No changes' : r.status === 'moved' ? `Saved · now a ${humanKind({ type: 'item', kind: String(merged.kind) }).toLowerCase()}` : r.forwarded ? `Saved · ${r.forwarded} now forwards to the new address · live in a couple of minutes` : `Saved ${new Date().toLocaleTimeString()} · live in a couple of minutes`);
       return true;
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { setConflict(e.body as never); setStatus('Changed elsewhere since you opened it'); }
@@ -200,7 +205,7 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
     const ok = await deleteWithUndo({ id: rec.id, title: (fm.title ?? fm.name ?? rec.path.split('/').pop()) as string, type: rec.type }, null, { onDone: () => { if (!inline) location.href = '/private/'; } });
     if (ok) { if (inline) props.onDeleted?.(); else setStatus('Deleted · undo from the toast'); }
   };
-  const summary: RecordSummary = { id: rec.id, path: rec.path, type: rec.type, kind: (fm.kind as string) ?? null, title: (fm.title as string) ?? null, visibility: (fm.visibility as string) ?? null, draft: !!fm.draft, date: null, collection: (fm.collection as string) ?? null, list_type: null, year: null, conflict: false, excerpt: null, tags: [] };
+  const summary: RecordSummary = { id: rec.id, path: rec.path, type: rec.type, kind: (fm.kind as string) ?? null, title: (fm.title as string) ?? null, visibility: (fm.visibility as string) ?? null, draft: !!fm.draft, date: null, collection: (fm.collection as string) ?? null, slug: (rec.frontmatter.slug as string) ?? null, list_type: null, year: null, conflict: false, excerpt: null, tags: [] }; // View opens the saved (live) address
   const url = fm.visibility !== 'private' && !fm.draft ? publicUrl(summary) : null;
   const kindLabel = humanKind({ type: rec.type, kind: fm.kind as string, collection: fm.collection as string, list_type: fm.list_type as string }, cfg);
   return (
@@ -253,6 +258,7 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
       )}
       <p class="mono muted editor__kicker">{kindLabel}{fm.visibility === 'private' ? ' · private' : ''}{fm.draft ? ' · draft' : ''}</p>
       {(fm.title !== undefined || rec.type === 'writing' || rec.type === 'item' || rec.type === 'list') && <input class="editor__title" value={String(fm.title ?? '')} placeholder="Title" onInput={(e) => setField('title', (e.target as HTMLInputElement).value)} />}
+      <AddressLine rec={rec} fm={fm} saved={rec.frontmatter} onSlug={(v) => setField('slug', v)} />
       {(fm.name !== undefined || rec.type === 'person' || rec.type === 'tag') && <input class="editor__title" value={String(fm.name ?? '')} placeholder="Name" onInput={(e) => setField('name', (e.target as HTMLInputElement).value)} />}
       {fields.essentials.filter((f) => f.key !== 'title' && f.key !== 'name').length > 0 && (
         <form class="fields fields--2 editor__fields" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -269,7 +275,7 @@ export default function Editor(props: { id?: string; inline?: boolean; record?: 
       {fields.more.length > 0 && (
         <details class="more editor__more">
           <summary>More{fm.visibility === 'private' ? ' · private' : ''}{Array.isArray(fm.tags) && (fm.tags as string[]).length ? ` · ${(fm.tags as string[]).length} tag${(fm.tags as string[]).length === 1 ? '' : 's'}` : ''}</summary>
-          <div class="fields fields--2">{fields.more.map((f) => <FieldRow key={f.key} f={f} fm={fm} onChange={setField} />)}</div>
+          <div class="fields fields--2">{fields.more.filter((f) => !(f.key === 'slug' && ADDRESSABLE.includes(rec.type))).map((f) => <FieldRow key={f.key} f={f} fm={fm} onChange={setField} />)}</div>
         </details>
       )}
       {(rec.type === 'item' || rec.type === 'writing' || rec.type === 'feed' || rec.type === 'review' || rec.type === 'list') && (

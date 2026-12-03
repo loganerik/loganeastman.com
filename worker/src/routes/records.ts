@@ -9,7 +9,7 @@ import { afterWrite, afterDelete } from './publish';
 import { vaultFor } from '../vault/github';
 import { vaultCommit } from '../do/VaultWriter';
 import { indexFile } from './github';
-import { parseNote, serializeNote, validateRecord, siteConfigSchema, collectionsConfigSchema, listTypesConfigSchema, newId, slugify, itemSlug, datedSlug, itemPath, listPath, listEntryPath, feedPath, reviewPath, writingPath, normalizeTarget, conflictSides, resolveConflict, parseConflict, hasConflictMarkers, ITEM_KINDS, type ItemKind } from '@lem/vault-core';
+import { parseNote, serializeNote, validateRecord, siteConfigSchema, collectionsConfigSchema, listTypesConfigSchema, newId, slugify, itemSlug, datedSlug, itemPath, listPath, listEntryPath, feedPath, reviewPath, writingPath, normalizeTarget, keepOldAddress, pagePath, conflictSides, resolveConflict, parseConflict, hasConflictMarkers, ITEM_KINDS, type ItemKind } from '@lem/vault-core';
 import { loadVaultConfig } from '../vault/config';
 
 export const records = new Hono<AppEnv>();
@@ -17,7 +17,7 @@ export const records = new Hono<AppEnv>();
 
 const slim = (r: RecordRow) => {
   const fm = json<Record<string, unknown>>(r.frontmatter_json, {});
-  return { id: r.id, path: r.path, type: r.type, kind: r.kind, title: r.title, visibility: r.visibility, draft: !!fm.draft, date: fm.date ?? fm.created ?? null, collection: fm.collection ?? null, list_type: fm.list_type ?? null, year: fm.year ?? null, conflict: !!r.conflict, excerpt: r.body_excerpt, tags: fm.tags ?? [], indexed_at: r.indexed_at };
+  return { id: r.id, path: r.path, type: r.type, kind: r.kind, title: r.title, visibility: r.visibility, draft: !!fm.draft, date: fm.date ?? fm.created ?? null, collection: fm.collection ?? null, slug: fm.slug ?? null, list_type: fm.list_type ?? null, year: fm.year ?? null, conflict: !!r.conflict, excerpt: r.body_excerpt, tags: fm.tags ?? [], indexed_at: r.indexed_at };
 };
 
 records.get('/api/records', requireOwner, async (c) => {
@@ -96,10 +96,21 @@ records.put('/api/records/:id', requireOwner, async (c) => {
   const file = `${row.path}.md`;
   const { frontmatter, body, raw, base_sha, message } = parsed.data;
   let contents: string;
+  let forwarded: string | null = null;
   if (typeof raw === 'string') contents = raw;
   else {
     if (!frontmatter) return c.json({ error: 'frontmatter or raw required' }, 400);
-    const fm = { ...frontmatter, id: row.id, updated: now() };
+    const before = json<Record<string, unknown>>(row.frontmatter_json, {});
+    // a changed web address: the old one keeps working, and two pages can't share one
+    const kept = keepOldAddress(row, before, { ...frontmatter, id: row.id, updated: now() });
+    const fm = kept.frontmatter;
+    forwarded = kept.forwarded;
+    const next = pagePath({ ...row, frontmatter: fm });
+    if (next && next !== pagePath({ ...row, frontmatter: before })) {
+      const same = await all<RecordRow>(c.env.DB, 'SELECT * FROM records WHERE type = ? AND id != ?', row.type, row.id);
+      const taken = same.find((o) => pagePath({ ...o, frontmatter: json<Record<string, unknown>>(o.frontmatter_json, {}) }) === next);
+      if (taken) return c.json({ error: `${next} is already the address of "${taken.title ?? taken.path}"` }, 400);
+    }
     const v = validateRecord(fm);
     if (!v.ok) return c.json({ error: v.error }, 400);
     contents = serializeNote(fm, body ?? '');
@@ -122,7 +133,7 @@ records.put('/api/records/:id', requireOwner, async (c) => {
   }
   const fresh = await vaultFor(c.env).readFile(file);
   if (fresh) await afterWrite(c.env, c.executionCtx, { before: row, path: file, text: fresh.text, sha: fresh.sha });
-  return c.json({ ok: true, sha: fresh?.sha ?? null, commit: commit.oid, status: r?.status, path: row.path });
+  return c.json({ ok: true, sha: fresh?.sha ?? null, commit: commit.oid, status: r?.status, path: row.path, forwarded, redirect_from: (parseNote(contents).frontmatter.redirect_from as string[] | undefined) ?? null });
 });
 
 /** Keys that describe a shop page or a web link; they mean nothing on a book, film, series or album. */
