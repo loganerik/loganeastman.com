@@ -5,6 +5,7 @@ import type { Env } from '../env';
 import { one, run, now } from '../db';
 import { putVariant, readDims } from './store';
 import { vaultCommit } from '../do/VaultWriter';
+import { replicatePredict } from './replicate';
 
 export interface ClipJob { record_path: string | null; media_id: string; provider: 'replicate' | 'openai' | 'local'; params?: Record<string, unknown> } // params.mode: 'cutout' (default) | 'trim' (crop white margins, covers)
 
@@ -97,11 +98,7 @@ export async function runClipJob(env: Env, job: ClipJob, fetchImpl: typeof fetch
   // Replicate wants a URL or a data URI; data URIs are fine up to a few MB.
   const dataUri = `data:${obj.httpMetadata?.contentType ?? 'image/jpeg'};base64,${toBase64(bytes)}`;
   const model = env.CLIP_MODEL || REPLICATE_MODEL;
-  const res = await fetchImpl(`https://api.replicate.com/v1/models/${model}/predictions`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${env.REPLICATE_TOKEN}`, 'content-type': 'application/json', prefer: 'wait=60' },
-    body: JSON.stringify({ input: { image: dataUri, ...(job.params ?? {}) } }),
-  });
+  const res = await replicatePredict(env, model, { image: dataUri, ...(job.params ?? {}) }, fetchImpl);
   if (!res.ok) throw new Error(`replicate ${res.status}: ${(await res.text()).slice(0, 200)}`);
   let pred = (await res.json()) as { id: string; status: string; output?: string | string[]; error?: string; urls?: { get: string } };
   for (let i = 0; i < 20 && (pred.status === 'starting' || pred.status === 'processing'); i++) {

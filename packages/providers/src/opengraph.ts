@@ -1,7 +1,7 @@
 // Fetch a page and pull the facts a human would read off it: title, description, image, site name, JSON-LD.
 import type { FetchLike } from './http.ts';
 
-export interface PageFacts { url: string; final_url: string; title?: string; description?: string; image?: string; site_name?: string; type?: string; jsonld: unknown[]; html_title?: string; icon?: string; product?: ProductFacts }
+export interface PageFacts { url: string; final_url: string; title?: string; description?: string; image?: string; site_name?: string; type?: string; jsonld: unknown[]; html_title?: string; icon?: string; product?: ProductFacts; /** every product photo the page offers, best guess first (og image, JSON-LD, Shopify gallery) */ images?: string[] }
 export interface ProductFacts { price?: number; currency?: string; brand?: string; category?: string; availability?: string }
 
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|\[::1\]|.*\.local)$/i;
@@ -67,6 +67,7 @@ export async function shopifyFacts(url: string, fetchImpl: FetchLike = (i, o) =>
   return {
     url, final_url: url, title: p.title, description: desc || undefined, image: abs(p.featured_image) ?? abs((p.images as unknown[] | undefined)?.[0]),
     site_name: vendor, type: 'product', jsonld: [], html_title: p.title,
+    images: [...new Set(((p.images as unknown[] | undefined) ?? []).map(abs).filter((x): x is string => !!x))].slice(0, 16),
     product: { brand: vendor, category: type, ...(cents !== undefined && (!currency || currency.toUpperCase() === 'USD') ? { price: cents / 100, currency: currency ?? 'USD' } : {}) },
   };
 }
@@ -83,7 +84,7 @@ export async function fetchPageFactsOrShop(url: string, fetchImpl: FetchLike = (
   const shop = await shopifyFacts(facts.final_url || url, fetchImpl, opts).catch(() => null);
   if (!shop) return facts;
   if (isChallengePage(facts)) return shop;
-  return { ...facts, title: facts.title ?? shop.title, image: facts.image ?? shop.image, site_name: facts.site_name ?? shop.site_name, product: { ...shop.product, ...Object.fromEntries(Object.entries(facts.product ?? {}).filter(([, v]) => v !== undefined && v !== '')) } };
+  return { ...facts, images: [...new Set([...(facts.images ?? []), ...(shop.images ?? [])])].slice(0, 16), title: facts.title ?? shop.title, image: facts.image ?? shop.image, site_name: facts.site_name ?? shop.site_name, product: { ...shop.product, ...Object.fromEntries(Object.entries(facts.product ?? {}).filter(([, v]) => v !== undefined && v !== '')) } };
 }
 
 function concat(chunks: Uint8Array[]): Uint8Array {
@@ -127,7 +128,9 @@ export function parseHtmlFacts(html: string): Omit<PageFacts, 'url' | 'final_url
     if (!icon && /\bicon\b/.test(rel) && /\.(png|svg|webp)(\?|$)/i.test(href)) icon = href;
   }
   const product = productFacts(meta, jsonld);
+  const images = [...new Set([meta['og:image'], meta['og:image:secure_url'], meta['twitter:image'], ...ldProductImages(jsonld)].filter((x): x is string => !!x && /^(https?:)?\/\//.test(x)).map((x) => (x.startsWith('//') ? `https:${x}` : x)))].slice(0, 16);
   return {
+    images: images.length ? images : undefined,
     title: meta['og:title'] ?? meta['twitter:title'] ?? (html_title ? decode(html_title) : undefined),
     description: meta['og:description'] ?? meta['description'] ?? meta['twitter:description'],
     image: meta['og:image'] ?? meta['twitter:image'],
@@ -138,6 +141,15 @@ export function parseHtmlFacts(html: string): Omit<PageFacts, 'url' | 'final_url
     icon,
     product,
   };
+}
+
+/** Photos a JSON-LD Product lists (`image` may be a string, an array, or ImageObjects). */
+function ldProductImages(jsonld: unknown[]): string[] {
+  const out: string[] = [];
+  const take = (v: unknown) => { if (typeof v === 'string') out.push(v); else if (Array.isArray(v)) v.forEach(take); else if (v && typeof v === 'object') { const o = v as Record<string, unknown>; take(o.contentUrl ?? o.url); } };
+  const walk = (v: unknown) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (/Product/.test(String(o['@type'] ?? ''))) take(o.image); for (const x of Object.values(o)) if (x && typeof x === 'object') walk(x); } };
+  walk(jsonld);
+  return out;
 }
 
 const APPAREL = /\b(shirt|tee|t-shirt|sweatshirt|hoodie|jacket|coat|jeans|pants|trousers|shorts|socks?|sweater|cardigan|knit|denim|boots?|sneakers?|shoes?|cap|hat|beanie|scarf|gloves?)\b/i;

@@ -6,6 +6,8 @@ import { api, when, publicUrl, humanKind, getConfig, listRecords, type Capture, 
 import VisibilityPill from './ui/VisibilityPill';
 import DeleteButton from './ui/DeleteButton';
 import { toast } from './ui/toast';
+import { showReceipt } from './ui/CaptureReceipt';
+import ThingCard from './ThingCard';
 import CollectionsForm from './config/CollectionsForm';
 import ListTypesForm from './config/ListTypesForm';
 import SiteForm from './config/SiteForm';
@@ -88,6 +90,7 @@ function Home({ counts, cfg, go }: { counts: Counts | null; cfg: Cfg | null; go:
       {qs && qs.questions.length > 0 && (
         <div class="home__block"><div class="rule-label"><span>Waiting on you</span></div>{qs.questions.map((q) => <Ask key={q.id} q={q} onDone={reload} />)}</div>
       )}
+      <Attention />
       <div class="home__block">
         <div class="rule-label"><span>Recently touched</span></div>
         {recent && <Rows records={recent.records} cfg={cfg} empty="Nothing yet." />}
@@ -96,6 +99,43 @@ function Home({ counts, cfg, go }: { counts: Counts | null; cfg: Cfg | null; go:
         <p class="mono muted home__totals">{Object.entries(counts.by_type).filter(([t]) => t !== 'list-entry').map(([t, n]) => `${n} ${humanKind({ type: t }, cfg).toLowerCase()}${n === 1 ? '' : 's'}`).join(' · ')}</p>
       )}
     </section>
+  );
+}
+
+interface AttentionThing { id: string; title: string; kind: string | null; thumb: string | null; reasons: string[] }
+/** Things the AI left half-done: no section, no picture, a cutout that failed or is stuck, captures that failed. */
+function Attention() {
+  const { data, reload } = useLoader(() => api<{ things: AttentionThing[]; captures: Array<{ id: string; title: string; error: string | null; created_at: string }> }>('/api/attention'), [], 60000);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!data || (!data.things.length && !data.captures.length)) return null;
+  return (
+    <div class="home__block">
+      <div class="rule-label"><span>Needs a look</span></div>
+      <ul class="attn">
+        {data.things.map((t) => (
+          <li key={t.id} class="attn__row">
+            {open === t.id
+              ? <ThingCard id={t.id} onClose={() => { setOpen(null); reload(); }} />
+              : (
+                <button type="button" class="attn__btn" onClick={() => setOpen(t.id)}>
+                  <span class="attn__pic">{t.thumb ? <img src={t.thumb} alt="" loading="lazy" /> : null}</span>
+                  <span class="attn__text"><span class="attn__title">{t.title}</span><span class="mono muted">{t.reasons.join(' · ')}</span></span>
+                  <span class="btn btn--small">Fix</span>
+                </button>
+              )}
+          </li>
+        ))}
+        {data.captures.map((c) => (
+          <li key={c.id} class="attn__row">
+            <div class="attn__btn">
+              <span class="attn__pic" />
+              <span class="attn__text"><span class="attn__title">{c.title}</span><span class="mono muted">Capture failed{c.error ? `: ${c.error.slice(0, 120)}` : ''}</span></span>
+              <button type="button" class="btn btn--small" onClick={async () => { await api(`/api/captures/${c.id}/retry`, { method: 'POST' }); showReceipt(c.id); reload(); }}>Try again</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -221,13 +261,15 @@ function Inbox() {
     return { captures, questions: new Map(questions.map((q) => [q.capture_id, q])) };
   }, [], 8000);
   const [form, setForm] = useState({ url: '', why: '', intent: '', priv: false });
+  const [checking, setChecking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async (e: Event) => {
     e.preventDefault();
     if (!form.url && !form.why) return;
     setBusy(true);
     try {
-      await api('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url: form.url, why: form.why, intent: form.intent, visibility: form.priv ? 'private' : 'public' }) });
+      const sent = await api<{ capture: { id: string } }>('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url: form.url, why: form.why, intent: form.intent, visibility: form.priv ? 'private' : 'public' }) });
+      showReceipt(sent.capture.id);
       setForm({ url: '', why: '', intent: '', priv: false });
       reload();
     } finally { setBusy(false); }
@@ -257,7 +299,8 @@ function Inbox() {
               {c.why && <p class="cap__why">{c.why}</p>}
               {c.url && c.title && <p class="mono muted cap__url">{c.url}</p>}
               {c.error && <p class="cap__err mono">{c.error}</p>}
-              {r?.item && <p class="mono">→ <a href={r.item.url ?? '#'}>{r.item.path}</a>{r.records?.length ? ' · ' + r.records.map((x) => x.path).join(', ') : ''}</p>}
+              {r?.item && <p class="mono">→ <a href={r.item.url ?? '#'}>{r.item.path}</a>{r.records?.length ? ' · ' + r.records.map((x) => x.path).join(', ') : ''} <button type="button" class="btn btn--small" onClick={() => setChecking(checking === c.id ? null : c.id)}>{checking === c.id ? 'Close' : 'Check'}</button></p>}
+              {r?.item && checking === c.id && <ThingCard id={r.item.id} onClose={() => setChecking(null)} />}
               {!r?.item && r?.records?.length ? <p class="mono">→ {r.records.map((x) => x.path).join(', ')}</p> : null}
               {q && <Ask q={q} onDone={reload} />}
               <p class="cap__actions mono">

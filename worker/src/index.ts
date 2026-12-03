@@ -15,6 +15,7 @@ import { complete } from './routes/complete';
 import { lists } from './routes/lists';
 import { people } from './routes/people';
 import { assets } from './routes/assets';
+import { things } from './routes/things';
 import { handleMcp } from './mcp/server';
 import { requireScopes } from './auth/tokens';
 import './tools';
@@ -70,6 +71,7 @@ app.route('/', tokens);
 app.route('/', records);
 app.route('/', links);
 app.route('/', assets);
+app.route('/', things);
 app.all('/mcp', requireScopes(), (c) => handleMcp(c.req.raw, c.env, c.get('principal')!));
 
 app.notFound((c) => c.env.ASSETS.fetch(c.req.raw));

@@ -18,7 +18,7 @@ export class OpenAIProvider implements LlmProvider {
       body: JSON.stringify({
         model: this.model,
         instructions: args.system,
-        input: args.user,
+        input: args.images?.length ? [{ role: 'user', content: [{ type: 'input_text', text: args.user }, ...args.images.map((u) => ({ type: 'input_image', image_url: u, detail: 'low' }))] }] : args.user,
         reasoning: { effort: args.effort ?? 'low' },
         text: { format: { type: 'json_schema', name: args.name ?? 'result', schema, strict: true } },
         max_output_tokens: 2000,

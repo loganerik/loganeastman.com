@@ -8,6 +8,7 @@ import { ITEM_KINDS, newId } from '@lem/vault-core';
 import { one, run, now, json } from '../db';
 import type { CaptureRow } from '../routes/captures';
 import { llmFor, SYSTEM_RULES } from './llm';
+import { pickProductPhoto, pickCategory } from './photos';
 import { LlmRefusal } from './llm/provider';
 import { loadVaultConfig } from '../vault/config';
 import { callTool } from '../tools/registry';
@@ -265,8 +266,11 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
     const titleForGuess = identified.title ?? usable?.title ?? '';
     // the model's pick comes from the site's own sections, so it wins over a shop's raw category
     const category = hintP?.category ?? (kind === 'product' ? guessCategory(titleForGuess) ?? await pickCategory(llm, sections, { title: titleForGuess, brand: brandGuess ?? usable?.product?.brand, shopType: usable?.product?.category, description: usable?.description, url: capture.url }) : undefined) ?? usable?.product?.category;
+    // a shop with several photos: the plain product shot, not the styled scene, so the cutout has one clear subject
+    const photos = usable?.images?.length ? usable.images : [];
+    const photo = kind === 'product' && photos.length > 1 ? photos[await pickProductPhoto(llm, titleForGuess, photos)] ?? usable?.image : usable?.image;
     const og = !identity && (usable || hintP || brandGuess)
-      ? { og_image: usable?.image, site_name: usable?.site_name, description: usable?.description,
+      ? { og_image: photo, site_name: usable?.site_name, description: usable?.description,
           product: !bookFromPage && (usable?.product || usable?.title || hintP || brandGuess)
             ? { ...(usable?.product ?? {}), brand: usable?.product?.brand ?? brandGuess, category, subtype: hintP?.subtype ?? (category === 'Apparel' ? apparelSubtype(titleForGuess) : undefined), details: hintP?.details ?? (capture.url ? detailsFromUrl(capture.url) : undefined) }
             : undefined,
@@ -278,23 +282,6 @@ export async function runOrganize(env: Env, job: { id: string; subject_id: strin
   // 5+6. enrich + commit happen inside capture_organize (the same tool an external agent would call)
   const result = await callTool({ env, principal: { kind: 'builtin' } }, 'capture_organize', { capture_id: capture.id, decision });
   await run(env.DB, "UPDATE captures SET status = 'done', result_json = ?, error = NULL, updated_at = ? WHERE id = ?", JSON.stringify(result), now(), capture.id);
-}
-
-/** A product the identify step left without a section (bot wall, no model pick): one small model call files it under
- *  one of the site's sections, else a short shoppers' word. Never "Other": that is what the owner complained about. */
-async function pickCategory(llm: ReturnType<typeof llmFor>, sections: string[], t: { title: string; brand?: string; shopType?: string; description?: string; url?: string | null }): Promise<string | undefined> {
-  if (!llm || !t.title) return undefined;
-  try {
-    const r = await llm.structured({
-      name: 'categorize',
-      schema: z.object({ category: z.string() }),
-      system: 'You file products on a personal wishlist into sections. Answer with the section name only.',
-      user: `Product: ${t.title}\nBrand: ${t.brand ?? '?'}\nShop's own type: ${t.shopType ?? '?'}\nDescription: ${(t.description ?? '').slice(0, 300)}\nURL: ${t.url ?? ''}\n\nSections: ${sections.join(', ')}. Pick the one that fits; if none fits, give a short plural shoppers' word (Accessories, Kitchenware, Wellness). Never "Other".`,
-    });
-    const c = r.category.trim();
-    if (!c || /^other$/i.test(c)) return undefined;
-    return sections.find((x) => x.toLowerCase() === c.toLowerCase()) ?? c;
-  } catch { return undefined; }
 }
 
 export async function askOwner(env: Env, capture: { id: string }, q: NeedsOwner, askedBy = 'builtin'): Promise<void> {

@@ -204,3 +204,45 @@ details.more > .fields { margin-top: var(--space-2); padding: var(--space-3); bo
 .composer__lookup { display: flex; gap: 0.5rem; align-items: center; text-transform: none; letter-spacing: 0; font-size: var(--step--1); margin: 0.2rem 0 0.4rem; }
 .composer__hint { margin: -0.2rem 0 0; text-transform: none; letter-spacing: 0.02em; font-size: var(--step--1); line-height: 1.4; }
 .editor__lookup { align-items: center; margin: -0.4rem 0 var(--space-3); }
+
+/* ---------- thing card: what a capture filed, with one-tap fixes (ThingCard, CaptureReceipt, Needs a look) ---------- */
+.thing { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-3); align-items: start; padding: var(--space-3); background: var(--paper); border: 1px solid var(--rule); border-radius: 0.6rem; }
+.thing--compact { grid-template-columns: 5.5rem 1fr; border: 0; padding: 0; background: transparent; }
+.thing--err { grid-template-columns: 1fr; }
+.thing__pic { aspect-ratio: 1; display: grid; place-items: center; background: var(--paper-deep); border-radius: 0.4rem; overflow: hidden; }
+.thing__pic img { width: 100%; height: 100%; object-fit: cover; }
+.thing__pic--cut { background: transparent; }
+.thing__pic--cut img { object-fit: contain; filter: drop-shadow(0 2px 3px rgb(26 26 24 / 0.18)); }
+.thing__body { display: grid; gap: var(--space-2); min-width: 0; }
+.thing__title { font-family: var(--font-display); font-size: 1.05rem; line-height: 1.2; margin: 0; }
+.thing__meta { font-size: 0.75rem; margin: 0; }
+.thing__field { display: flex; align-items: center; gap: var(--space-2); font-size: 0.75rem; }
+.thing__field { min-width: 0; }
+.thing__field select, .thing__field input { flex: 1 1 0; width: 0; min-width: 0; max-width: 16rem; font-size: 0.85rem; padding: 0.3rem 0.5rem; }
+.thing__status { font-size: 0.75rem; margin: 0; color: var(--fg-muted); }
+.thing__status--warn { color: var(--pink-ink); }
+.thing__tools { gap: 0.4rem; }
+.thing__photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: 0.4rem; }
+.thing__photos button { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 1px solid var(--rule); border-radius: 0.35rem; overflow: hidden; background: var(--paper-deep); cursor: pointer; }
+.thing__photos button:hover, .thing__photos button:focus-visible { border-color: var(--ink); outline: 2px solid var(--focus); outline-offset: 1px; }
+.thing__photos img { width: 100%; height: 100%; object-fit: cover; }
+
+.receipt { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(4.75rem, calc(env(safe-area-inset-bottom) + 4.75rem)); width: min(26rem, calc(100vw - 2rem)); padding: var(--space-3); background: var(--paper); border: 1px solid var(--rule); border-radius: 0.8rem; box-shadow: var(--shadow-contact); z-index: 55; max-height: 70vh; overflow: auto; }
+@media (max-width: 600px) { .receipt { left: 1rem; right: 1rem; width: auto; } }
+.receipt__body { display: grid; gap: var(--space-2); }
+.receipt__what { font-size: 0.72rem; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.receipt__line { margin: 0; display: flex; align-items: center; gap: 0.5rem; }
+.receipt__dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--green); animation: receipt-pulse 1.2s ease-in-out infinite; flex: none; }
+@keyframes receipt-pulse { 50% { opacity: 0.25; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .receipt__dot { animation: none; } }
+.receipt .ask { margin: 0; }
+
+.attn { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.attn__btn { width: 100%; display: grid; grid-template-columns: 3rem 1fr auto; gap: var(--space-3); align-items: center; padding: 0.5rem; background: var(--paper); border: 1px solid var(--rule); border-radius: 0.5rem; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+div.attn__btn { cursor: default; }
+.attn__btn:hover { border-color: var(--ink); }
+.attn__pic { width: 3rem; height: 3rem; border-radius: 0.3rem; overflow: hidden; background: var(--paper-deep); }
+.attn__pic img { width: 100%; height: 100%; object-fit: contain; }
+.attn__text { display: grid; gap: 0.15rem; min-width: 0; }
+.attn__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attn__text .mono { font-size: 0.72rem; }

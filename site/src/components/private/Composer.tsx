@@ -10,6 +10,7 @@ import ChipInput from './ui/ChipInput';
 import Sheet from './ui/Sheet';
 import Editor from './editor/Editor';
 import { toast } from './ui/toast';
+import { showReceipt } from './ui/CaptureReceipt';
 import { extractMentions, ensurePeople } from './editor/mentions';
 
 // "Anything" is the default from the home page's +: paste a link, write a thought, add photos, and the AI works out
@@ -102,8 +103,9 @@ export default function Composer({ preset, page = false }: { preset?: Preset; pa
           toast(`Posted with ${photos.length} photo${photos.length > 1 ? 's' : ''} · live in a couple of minutes`, { action: 'Open', onAction: () => { location.href = `/private/edit/?id=${j.id}`; } });
         } else {
           const why = m.body.replace(url, '').trim();
-          await api('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url: url || undefined, title: freshNow?.title ?? (kind === 'item' ? String(fm.title ?? '').trim() || undefined : undefined), why, intent: captureIntent, list_hint: listHint || undefined, visibility: priv ? 'private' : 'public', people: allPeople, tags: allTags }) });
-          toast(auto ? 'Sent · the AI works out what it is and files it; anything unclear waits in your inbox' : 'Sent · the agent identifies it and files it; watch the inbox', { action: 'Inbox', onAction: () => { location.href = '/private/?tab=inbox'; } });
+          const sent = await api<{ capture: { id: string } }>('/api/captures', { method: 'POST', body: JSON.stringify({ client_id: crypto.randomUUID(), url: url || undefined, title: freshNow?.title ?? (kind === 'item' ? String(fm.title ?? '').trim() || undefined : undefined), why, intent: captureIntent, list_hint: listHint || undefined, visibility: priv ? 'private' : 'public', people: allPeople, tags: allTags }) });
+          // a card follows the capture: what it filed, with fixes, or the question it needs answered
+          showReceipt(sent.capture.id);
         }
         close();
       } catch (e) { setStatus(`Not sent: ${(e as Error).message}`); }

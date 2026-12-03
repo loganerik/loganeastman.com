@@ -35,6 +35,8 @@ jobs:
           cache: npm
 
       - run: npm ci --no-audit --no-fund
+      - name: Tests (a failing capture rule stops the deploy)
+        run: npm test
 
       - name: Build site
         run: npm run build --workspace site

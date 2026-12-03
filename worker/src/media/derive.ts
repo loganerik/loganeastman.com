@@ -10,6 +10,7 @@ import { hash8, readDims, putVariant, extFor, contentTypeFor } from './store';
 import { enqueue } from '../processor/jobs';
 import { findImage } from './find-image';
 import { renderPage } from './render';
+import { autoCutout, cutoutKinds } from './policy';
 
 function providerUrl(ref: string, imageBase?: string): string | null {
   if (ref.startsWith('tmdb:')) return Tmdb.posterUrl(ref.slice(5), 'w780', imageBase);
@@ -19,7 +20,7 @@ function providerUrl(ref: string, imageBase?: string): string | null {
   return null;
 }
 
-export interface DeriveJob { record_path: string; poster?: string; logo?: string; cover?: string; og?: string }
+export interface DeriveJob { record_path: string; poster?: string; logo?: string; cover?: string; og?: string; /** the owner picked this picture to be cut out: queue the cutout whatever the treatment */ cutout?: boolean }
 
 /** Some shops refuse Cloudflare's addresses. Leave the URL for the Mac (tools/mac/clip-sync.sh), which downloads it from home and uploads it. */
 export async function handOffToMac(env: Env, recordId: string, recordPath: string, url: string, reason: string): Promise<void> {
@@ -27,8 +28,6 @@ export async function handOffToMac(env: Env, recordId: string, recordPath: strin
   if (open) return;
   await run(env.DB, "INSERT INTO fetch_queue (id, record_id, record_path, url, status, error, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)", newId('fetch'), recordId, recordPath, url, reason.slice(0, 300), now(), now());
 }
-
-const cutoutKinds = (kind: string | null | undefined) => !['book', 'album', 'film', 'tv'].includes(kind ?? '');
 
 /** Store bytes the Mac (or an upload) fetched as the record's artwork: original + full + thumb, patch the record, queue the follow-up clip. */
 export async function storeArtworkBytes(env: Env, recordId: string, buf: ArrayBuffer, contentType: string, source: string): Promise<{ media_id: string; full: string; thumb: string }> {
@@ -116,6 +115,8 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
     await env.MEDIA.put(key, buf, { httpMetadata: { contentType: contentTypeFor(ext) } });
     await run(env.DB, 'INSERT OR REPLACE INTO media_variants (media_id, variant, r2_key, hash8, width, height, status, provider, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', media!.id, variant, key, h, dims?.[0] ?? null, dims?.[1] ?? null, 'ready', ref.split(':')[0], now());
     sets.push({ at: ['artwork', variant], value: `/m/${media!.id}/${variant}-${h}.${ext}` });
+    // a new picture replaces the stored original too, or a later cutout would be cut from the old one
+    if (variant === 'full') await run(env.DB, 'UPDATE media SET orig_key = NULL WHERE id = ?', media!.id);
     if (dims) sets.push({ at: ['artwork', `${variant}_size`], value: dims });
   };
   if (job.poster) {
@@ -139,8 +140,6 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
     }
     const recMeta = await one<{ kind: string | null; type: string | null }>(env.DB, 'SELECT kind, type FROM records WHERE id = ?', recordId);
     const recKind = recMeta?.kind;
-    // on a product's own page the picture found by rendering it is the product shot: it gets cut out like any other
-    const productShot = recKind === 'product' && foundSource === 'found-page';
     if (foundSource) {
       sets.push({ at: ['artwork', 'source'], value: foundSource });
       // a picture lifted from a rendered page (a map, a chart, a screenshot) reads best whole, as a paper clipping
@@ -150,11 +149,10 @@ export async function deriveProviderArtwork(env: Env, recordId: string, job: Der
     }
     // a product shot or page picture gets cut out like an upload would (a found logo or icon stays a cover)
     const art = (JSON.parse(recRow?.frontmatter_json ?? '{}') as { artwork?: { treatment?: string } }).artwork ?? {};
-    // pieces and posts get cut out like things do; set `treatment: paper` on the record to keep a picture whole
-    if (!['book', 'album', 'film', 'tv'].includes(recKind ?? '') && (!foundSource || foundSource === 'found-og' || productShot) && (!art.treatment || art.treatment === 'cutout' || (productShot && art.treatment === 'paper'))) {
+    if (autoCutout({ kind: recKind, foundSource, treatment: art.treatment, forced: job.cutout })) {
       const provider = clipProvider(env);
       await run(env.DB, "INSERT OR REPLACE INTO media_variants (media_id, variant, status, provider, params_json, updated_at) VALUES (?, 'clip', 'pending', ?, '{}', ?)", media.id, provider, now());
-      await enqueue(env, 'derive_clip', media.id, `clip:${media.id}:auto`, { record_path: job.record_path, media_id: media.id, provider, params: {} }, 5_000);
+      await enqueue(env, 'derive_clip', media.id, `clip:${media.id}:${String(sets.find((x) => x.at[1] === 'full')?.value ?? 'auto')}`, { record_path: job.record_path, media_id: media.id, provider, params: {} }, 5_000);
     }
   }
   if (job.logo) await put('clip', job.logo);
