@@ -74,6 +74,7 @@ export class GitHubVault {
   /** All .md paths in the branch (recursive tree). */
   async listMarkdown(): Promise<Array<{ path: string; sha: string }>> {
     const t = await this.rest<{ tree: Array<{ path: string; type: string; sha: string }>; truncated: boolean }>(`/repos/${this.repo}/git/trees/${encodeURIComponent(this.branch)}?recursive=1`);
+    if (t.truncated) throw new Error('the vault is too large to list in one call'); // a partial list would read as deleted files
     return t.tree.filter((e) => e.type === 'blob' && (e.path.endsWith('.md') || e.path === '_media/index.json'));
   }
 

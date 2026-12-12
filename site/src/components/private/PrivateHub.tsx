@@ -397,7 +397,7 @@ function Tokens() {
   return (
     <section>
       <p class="mono hub__actions">
-        <button class="btn" type="button" onClick={async () => { setFresh(null); const r = await api<{ indexed: number }>('/api/reindex', { method: 'POST' }); toast(`Reindexed ${r.indexed} records from the vault`); }}>Reindex vault</button>
+        <button class="btn" type="button" onClick={async () => { setFresh(null); const r = await api<{ indexed: number; removed: number; unchanged: number }>('/api/reindex', { method: 'POST' }); toast(`Index matches the vault: ${r.indexed} read again, ${r.removed} removed, ${r.unchanged} unchanged`); }}>Reindex vault</button>
         <button class="btn" type="button" onClick={async () => { await api('/api/rebuild', { method: 'POST' }); toast('Rebuild requested · live in a couple of minutes'); }}>Rebuild site</button>
       </p>
       <p class="muted">Agents connect to <code>{location.origin}/mcp</code> (MCP, Streamable HTTP) or <code>POST /api/tools/&lt;name&gt;</code> with a bearer token.</p>

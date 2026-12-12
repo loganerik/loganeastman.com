@@ -6,6 +6,7 @@ import { parseNote, validateRecord, hasConflictMarkers, normalizeTarget } from '
 import { run, now, all } from '../db';
 import { requireOwner } from '../auth/access';
 import { purgeUrls, urlsForRecord } from '../media/purge';
+import { reindexPlan } from '../vault/reindex';
 
 export const github = new Hono<AppEnv>();
 
@@ -67,15 +68,18 @@ export async function reindexPaths(env: Env, changed: string[], removed: string[
   return { indexed, removed: removed.length, flipped };
 }
 
-export async function reindexAll(env: Env): Promise<{ indexed: number }> {
-  const gh = vaultFor(env);
-  const files = await gh.listMarkdown();
-  const paths = files.map((f) => f.path).filter((p) => p.endsWith('.md'));
-  const r = await reindexPaths(env, paths, []);
-  // drop index rows for files that no longer exist
-  const keep = new Set(paths.map(normalizeTarget));
-  for (const row of await all<{ path: string }>(env.DB, 'SELECT path FROM records')) if (!keep.has(row.path)) await run(env.DB, 'DELETE FROM records WHERE path = ?', row.path);
-  return { indexed: r.indexed };
+/** Bring the whole index in line with the vault: rows of deleted files go first, then only changed files are read. */
+export async function reindexAll(env: Env, opts: { force?: boolean } = {}): Promise<{ indexed: number; removed: number; unchanged: number }> {
+  const tree = await vaultFor(env).listMarkdown();
+  const rows = await all<{ path: string; blob_sha: string | null }>(env.DB, 'SELECT path, blob_sha FROM records');
+  const plan = reindexPlan(tree, rows, opts.force);
+  // dropping is cheap and must not wait behind the reads: a run that ran out of time used to leave every stale row
+  for (let i = 0; i < plan.drop.length; i += 50) {
+    const batch = plan.drop.slice(i, i + 50);
+    await run(env.DB, `DELETE FROM records WHERE path IN (${batch.map(() => '?').join(',')})`, ...batch);
+  }
+  const r = await reindexPaths(env, plan.read, []);
+  return { indexed: r.indexed, removed: plan.drop.length, unchanged: plan.unchanged };
 }
 
 export async function dispatchBuild(env: Env, reason: string): Promise<void> {

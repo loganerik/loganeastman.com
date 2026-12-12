@@ -173,11 +173,11 @@ export const itemIdentify = defineTool({
 
 export const recordsReindex = defineTool({
   name: 'records_reindex',
-  description: 'Rebuild the records index from every file in the vault (after a bulk import or when something looks missing).',
-  input: z.object({}),
+  description: 'Bring the records index in line with the vault: drop rows for deleted files and re-read changed ones (after a bulk import or when something looks missing).',
+  input: z.object({ force: z.boolean().default(false).describe('read every file again, not only the changed ones') }),
   scopes: ['records:write'],
-  async handler({ env }) {
-    return reindexAll(env);
+  async handler({ env }, { force }) {
+    return reindexAll(env, { force });
   },
 });
 
