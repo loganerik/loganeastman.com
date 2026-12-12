@@ -10,18 +10,22 @@ const idx = await index();
 const groups = horizon(idx, today());
 const labels: Record<string, string> = { theatrical_limited: 'Limited release', theatrical: 'In theaters', digital: 'Digital', physical: 'Physical', tv: 'On TV', episode: 'Next episode', premiere: 'Premiere' };
 const n = groups.reduce((s, g) => s + g.entries.length, 0);
+// a group is a month with dates, a year whose films have none yet, or the films with no year at all
+const groupLabel = (key: string) => (key === 'tba' ? 'To be announced' : key.length === 7 ? fmtMonth(key + '-01') : key);
 ---
-<Section quiet title="Horizon" count={n} description="What's coming, under its next confirmed release.">
+<Section quiet title="Horizon" count={n} description="What's coming, under its next confirmed release. Undated films wait at the end.">
   {n === 0 && <p class="muted">Nothing on the horizon yet.</p>}
   {groups.map((g) => (
     <section class="month">
-      <div class="rule-label"><span>{fmtMonth(g.month + '-01')}</span></div>
+      <div class="rule-label"><span>{groupLabel(g.month)}</span></div>
       <ol class="hz">
         {g.entries.map((e) => (
           <li class="hz__row card" style={`--angle:${restingAngle(e.item.data.id, 'text')}deg`}>
             <a class="hz__art" href={urlFor(e.item)} tabindex="-1" aria-hidden="true"><Clip record={e.item} context="horizon" decorative /></a>
             <div class="hz__text">
-              <p class="mono"><time datetime={e.date}>{fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}</time> <span class="muted">· {labels[e.kind] ?? e.kind}</span></p>
+              {e.date
+                ? <p class="mono"><time datetime={e.date}>{fmtDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}</time> <span class="muted">· {labels[e.kind] ?? e.kind}</span></p>
+                : <p class="mono muted">Date to be announced</p>}
               <h3 class="hz__title"><a href={urlFor(e.item)}>{e.item.data.title}</a></h3>
               {e.why && <p class="hz__why">{e.why}</p>}
             </div>
