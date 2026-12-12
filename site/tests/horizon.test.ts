@@ -10,6 +10,10 @@ describe('nextRelease', () => {
     expect(nextRelease(film({ year: 2027, release_dates: { theatrical_limited: '2027-01-15', digital: '2027-03-01' } }), today)).toEqual({ date: '2027-01-15', kind: 'theatrical_limited' });
     expect(nextRelease(film({ year: 2026, release_dates: { theatrical: '2026-05-01' } }), today)).toBeNull();
   });
+  it('calls a new series\' first episode its premiere, and a returning one\'s the next episode', () => {
+    expect(nextRelease(film({ kind: 'tv', first_air_date: '2027-01-21', next_episode: { air_date: '2027-01-21' } }), today)).toEqual({ date: '2027-01-21', kind: 'premiere' });
+    expect(nextRelease(film({ kind: 'tv', first_air_date: '2025-03-25', next_episode: { air_date: '2027-03-16' } }), today)).toEqual({ date: '2027-03-16', kind: 'episode' });
+  });
 });
 
 describe('undated', () => {

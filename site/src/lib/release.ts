@@ -9,8 +9,9 @@ export function nextRelease(d: Item, today: string): { date: string; kind: strin
     const v = d.release_dates?.[k];
     if (typeof v === 'string' && v >= today) cands.push({ date: v, kind: k });
   }
-  if (d.kind === 'tv' && d.next_episode?.air_date && d.next_episode.air_date >= today) cands.push({ date: d.next_episode.air_date, kind: 'episode' });
+  // a new series' first episode is its premiere: listed first so it wins the tie (the sort is stable)
   if (d.kind === 'tv' && d.first_air_date && d.first_air_date >= today) cands.push({ date: d.first_air_date, kind: 'premiere' });
+  if (d.kind === 'tv' && d.next_episode?.air_date && d.next_episode.air_date >= today) cands.push({ date: d.next_episode.air_date, kind: 'episode' });
   cands.sort((a, b) => a.date.localeCompare(b.date));
   return cands[0] ?? null;
 }
