@@ -20,6 +20,10 @@
 .prose hr { margin: 2.5em auto; width: 40%; }
 .prose figure { margin: 2em 0; }
 .prose figure img { width: 100%; height: auto; }
+/* Pictures written on one line sit side by side, cropped to one shape. */
+.prose p:has(> img + img) { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.5rem; margin: 2em 0; }
+.prose p:has(> img + img) > img { width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.prose figure video { width: 100%; height: auto; }
 .prose figcaption { margin-top: 0.6em; font-family: var(--font-mono); font-size: var(--mono-size); letter-spacing: 0.03em; color: var(--ink-soft); }
 .prose table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
 .prose th, .prose td { text-align: left; padding: 0.5em 0.6em; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
