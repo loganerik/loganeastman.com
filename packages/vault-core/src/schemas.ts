@@ -136,6 +136,7 @@ export const listEntrySchema = z.looseObject({
   finished: isoDate.optional(), // when it was watched / read / listened
   from: ref.optional(), // the list it moved from on completion (Watched ← Watchlist 1950s)
   for: ref.optional(), // gifts: recipient, never public
+  shelf: z.boolean().optional(), // on a list that keeps a shelf: in hand now (a book you have and are reading)
   capture: z.string().optional(),
   order: z.number().optional(),
 });
@@ -218,6 +219,11 @@ export const listTypeDef = z.looseObject({
   form: listForm.optional(), // default shape on the wall for lists of this type
   done: z.boolean().default(false), // holds finished things (Watched, Read, Listened)
   completion: z.looseObject({ list: z.string(), label: z.string().optional() }).optional(), // finishing moves an entry to this list type's list
+  // a queue can keep a shelf: entries marked `shelf: true` sit under `title` (On the shelf), the others under `rest` (To read)
+  shelf: z.looseObject({ title: z.string(), rest: z.string().optional() }).optional(),
+  // lists that finish in place (a wishlist): what the button and the heading say (Got it / Got). `shelve` sends the
+  // thing on to its kind's own queue instead (a book you got lands on Reading, on the shelf if that list keeps one)
+  finish: z.looseObject({ label: z.string().optional(), title: z.string().optional(), shelve: z.boolean().default(false) }).optional(),
 });
 export const siteConfigSchema = z.looseObject({
   type: z.literal('config'),

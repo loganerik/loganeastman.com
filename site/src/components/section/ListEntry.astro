@@ -8,13 +8,14 @@ import { fmtDate } from '../../lib/dates';
 import { fmtPrice, hostOf } from '../../lib/format';
 import Clip from '../art/Clip.astro';
 import OwnerOnly from '../private/OwnerOnly.astro';
-interface Props { e: ResolvedEntry; showArt?: boolean; index?: number; complete?: { label: string }; doneList?: boolean; review?: { href: string; title: string } }
-const { e, showArt = true, index, complete, doneList = false, review } = Astro.props;
+interface Props { e: ResolvedEntry; showArt?: boolean; index?: number; complete?: { label: string }; doneList?: boolean; review?: { href: string; title: string }; shelf?: { on: boolean; title: string; rest?: string }; finish?: { label?: string; title?: string }; queue?: boolean }
+const { e, showArt = true, index, complete, doneList = false, review, shelf, finish, queue = false } = Astro.props;
 const href = urlFor(e.item);
 const d = e.item.data as typeof e.item.data & { brand?: string; subtype?: string; price?: number; currency?: string; details?: string; category?: string };
 const isProduct = d.kind === 'product';
 const credit = d.director?.join(', ') ?? d.authors?.join(', ') ?? d.artist ?? d.brand ?? d.site_name ?? '';
-const priceText = isProduct || d.price != null ? fmtPrice(d.price, d.currency) : '';
+// a price belongs to a wish; on a watchlist or a shelf the thing is no longer for sale
+const priceText = !queue && (isProduct || d.price != null) ? fmtPrice(d.price, d.currency) : '';
 const host = hostOf(d.url);
 const done = e.entry.data.state === 'done';
 const finished = e.entry.data.finished as string | undefined;
@@ -29,7 +30,7 @@ const kicker = d.subtype ?? (isProduct ? d.category : kickerFor(e.item));
     </a>
   )}
   <div class="entry__text">
-    <p class="mono muted entry__kicker">{index !== undefined && <span class="entry__n">{index + 1}. </span>}{kicker}{done && ' · finished'}</p>
+    <p class="mono muted entry__kicker">{index !== undefined && <span class="entry__n">{index + 1}. </span>}{kicker}{done && ` · ${(finish?.title ?? 'finished').toLowerCase()}`}</p>
     <h3 class="entry__title"><a href={href}>{d.title}</a></h3>
     {(credit || priceText) && <p class="entry__credit">{credit}{credit && priceText ? ' · ' : ''}{priceText && <span class="entry__price">{priceText}</span>}</p>}
     {d.details && <p class="mono muted entry__details">{d.details}</p>}
@@ -40,12 +41,15 @@ const kicker = d.subtype ?? (isProduct ? d.category : kickerFor(e.item));
       <p class="chips owner-row entry__tools">
         <button type="button" class="btn btn--soft btn--small" data-edit={d.id} data-edit-title={d.title}>Edit item</button>
         <button type="button" class="btn btn--soft btn--small" data-edit={e.entry.data.id} data-edit-title={`Note · ${d.title}`}>Edit note</button>
+        {shelf && !done && <button type="button" class="btn btn--soft btn--small" data-shelf={e.entry.data.id} data-shelf-to={shelf.on ? 'off' : 'on'} data-shelf-title={shelf.on ? shelf.rest ?? 'the list' : shelf.title}>→ {shelf.on ? shelf.rest ?? 'Back to the list' : shelf.title}</button>}
         {complete && !done ? (<>
           <button type="button" class="btn btn--soft btn--small" data-complete={e.entry.data.id} data-complete-title={d.title}>{complete.label}</button>
           {!review && <button type="button" class="btn btn--soft btn--small" data-complete={e.entry.data.id} data-complete-title={d.title} data-review>…and review it</button>}
         </>) : doneList ? (
           !review && <button type="button" class="btn btn--soft btn--small" data-compose="review" data-item={e.item.path} data-item-title={d.title} data-item-kind={d.kind}>Write a review</button>
-        ) : done ? <button type="button" class="btn btn--soft btn--small" data-state={e.entry.data.id} data-state-to="active">Put back</button> : <button type="button" class="btn btn--soft btn--small" data-state={e.entry.data.id} data-state-to="done">Done</button>}
+        ) : done ? <button type="button" class="btn btn--soft btn--small" data-state={e.entry.data.id} data-state-to="active">Put back</button>
+          : finish ? <button type="button" class="btn btn--soft btn--small" data-complete={e.entry.data.id} data-complete-title={d.title} data-finish-title={finish.title ?? 'Finished'}>{finish.label ?? 'Done'}</button>
+          : <button type="button" class="btn btn--soft btn--small" data-state={e.entry.data.id} data-state-to="done">Done</button>}
         <button type="button" class="btn btn--soft btn--small" data-remove={e.entry.data.id} data-remove-title={d.title}>Remove</button>
       </p>
     </OwnerOnly>

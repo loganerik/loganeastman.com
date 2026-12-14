@@ -28,12 +28,19 @@ const queue = t?.queue ?? false;
 const doneList = !!t?.done;
 const complete = t?.completion ? { label: t.completion.label ?? 'Mark done' } : undefined;
 const reviewFor = (e: (typeof entries)[number]) => { const r = reviewsOf(idx, e.item)[0]; return r ? { href: urlFor(r, idx), title: [starText(r.data.rating, idx.config.site.rating_scale), (r.data as { liked?: boolean }).liked ? '♥' : ''].filter(Boolean).join(' ') || 'Review' } : undefined; };
+// a queue can keep a shelf (Reading: the books in hand now); those lead the page, the rest follow under their own label
+const shelf = queue ? t?.shelf : undefined;
+const onShelf = shelf ? active.filter((e) => e.entry.data.shelf === true) : [];
+const rest = shelf ? active.filter((e) => e.entry.data.shelf !== true) : active;
+const shelfOf = (e: (typeof entries)[number]) => shelf ? { on: e.entry.data.shelf === true, title: shelf.title, rest: shelf.rest } : undefined;
+// a list that finishes in place says so in its own words: a wishlist's "Got it" and "Got"
+const finish = t?.completion ? undefined : t?.finish;
 const groups = queue ? [] : groupByCategory(idx, active);
 // a list kept by date reads in years: Watched by the year you saw each film, the Watchlist by the year it came out
 const yearOf = list.data.sort === 'finished-desc' ? (e: (typeof entries)[number]) => String(e.entry.data.finished ?? e.entry.data.added).slice(0, 4)
   : list.data.sort === 'year-desc' ? (e: (typeof entries)[number]) => String((e.item.data as { year?: number }).year ?? '') : undefined;
 const years: Array<{ year: string; entries: typeof active }> = [];
-if (queue && yearOf) for (const e of active) { const y = yearOf(e) || 'Undated'; const last = years[years.length - 1]; if (last?.year === y) last.entries.push(e); else years.push({ year: y, entries: [e] }); }
+if (queue && yearOf) for (const e of rest) { const y = yearOf(e) || 'Undated'; const last = years[years.length - 1]; if (last?.year === y) last.entries.push(e); else years.push({ year: y, entries: [e] }); }
 const categories = groups.map((g) => g.key);
 let i = 0;
 ---
@@ -42,18 +49,31 @@ let i = 0;
   {intro.html && <div class="prose intro" slot="intro" set:html={intro.html} />}
   <OwnerOnly><ListTools client:only="preact" listId={list.data.id} listTitle={list.data.title} visibility="public" /></OwnerOnly>
   {entries.length === 0 && <p class="muted">Nothing here yet.</p>}
+  {shelf && onShelf.length > 0 && (
+    <section class="part">
+      <div class="rule-label"><span>{shelf.title}</span></div>
+      <SectionGrid variant="rows">{onShelf.map((e) => <ListEntry e={e} queue complete={complete} doneList={doneList} review={reviewFor(e)} shelf={shelfOf(e)} />)}</SectionGrid>
+    </section>
+  )}
   {queue && years.length ? (
     <>
       {years.length > 1 && <nav class="years mono" aria-label="Years">{years.map((g) => <a href={`#y${g.year}`}>{g.year}</a>)}</nav>}
       {years.map((g) => (
         <section class="year" id={`y${g.year}`}>
           <div class="rule-label"><span>{g.year}<span class="year__n"> · {g.entries.length}</span></span></div>
-          <SectionGrid variant="rows">{g.entries.map((e) => <ListEntry e={e} complete={complete} doneList={doneList} review={reviewFor(e)} />)}</SectionGrid>
+          <SectionGrid variant="rows">{g.entries.map((e) => <ListEntry e={e} queue complete={complete} doneList={doneList} review={reviewFor(e)} shelf={shelfOf(e)} />)}</SectionGrid>
         </section>
       ))}
     </>
+  ) : queue && shelf ? (
+    rest.length > 0 && (
+      <section class="part">
+        <div class="rule-label"><span>{shelf.rest ?? 'Next'}</span></div>
+        <SectionGrid variant="rows">{rest.map((e) => <ListEntry e={e} queue complete={complete} doneList={doneList} review={reviewFor(e)} shelf={shelfOf(e)} />)}</SectionGrid>
+      </section>
+    )
   ) : queue ? (
-    <SectionGrid variant="rows">{active.map((e) => <ListEntry e={e} complete={complete} doneList={doneList} review={reviewFor(e)} />)}</SectionGrid>
+    <SectionGrid variant="rows">{active.map((e) => <ListEntry e={e} queue complete={complete} doneList={doneList} review={reviewFor(e)} />)}</SectionGrid>
   ) : (
     <div class="wishlist" data-wishlist>
       <div class="wishlist__bar">
@@ -76,7 +96,7 @@ let i = 0;
       {groups.map((g) => (
         <section class="group" data-group={g.key}>
           <div class="rule-label"><span>{g.title}<span hidden data-group-count>{g.entries.length}</span></span></div>
-          <SectionGrid variant="rows">{g.entries.map((e) => <ListEntry e={e} index={i++} />)}</SectionGrid>
+          <SectionGrid variant="rows">{g.entries.map((e) => <ListEntry e={e} index={i++} finish={finish} />)}</SectionGrid>
         </section>
       ))}
       <p class="muted" data-empty hidden>Nothing matches.</p>
@@ -84,8 +104,8 @@ let i = 0;
   )}
   {done.length > 0 && (
     <section class="done">
-      <div class="rule-label"><span>Finished</span></div>
-      <SectionGrid variant="rows">{done.map((e) => <ListEntry e={e} />)}</SectionGrid>
+      <div class="rule-label"><span>{finish?.title ?? 'Finished'}</span></div>
+      <SectionGrid variant="rows">{done.map((e) => <ListEntry e={e} queue={queue} finish={finish} />)}</SectionGrid>
     </section>
   )}
 </Section>
@@ -168,6 +188,7 @@ let i = 0;
   .years a:hover { color: var(--green); text-decoration: underline; }
   .year { scroll-margin-top: var(--space-4); }
   .year + .year { margin-top: var(--space-5); }
+  .part + .part, .part + .years, .part + .year { margin-top: var(--space-6); }
   .year__n { color: var(--fg-muted); }
   .wishlist__bar { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
   .wishlist__tools { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }

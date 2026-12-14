@@ -183,7 +183,7 @@ export const recordsReindex = defineTool({
 
 export const entryComplete = defineTool({
   name: 'entry_complete',
-  description: 'Finish a list entry: it moves to the list type\'s done list (Watched, Read, Listened), the item is stamped finished, and a review draft is created when asked.',
+  description: 'Finish a list entry: it moves to the list type\'s done list (Watched, Read, Listened), the item is stamped finished, and a review draft is created when asked. On a wishlist this is "got it": the entry is marked got, or, when the list type shelves, it moves to its kind\'s queue (a book lands on Reading, on the shelf).',
   input: z.object({ entry_id: z.string(), finished: z.string().optional().describe('YYYY-MM-DD, default today'), review: z.boolean().default(false) }),
   scopes: ['records:write'],
   async handler({ env }, { entry_id, finished, review }) {

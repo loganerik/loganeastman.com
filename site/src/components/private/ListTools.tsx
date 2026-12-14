@@ -1,5 +1,5 @@
 // Owner tools on a list page: the list's own row (visibility, edit, delete) and, for every entry, Edit item /
-// Edit note / Done / Remove, all handled here through one delegated click listener. One editor opens for
+// Edit note / Done (or Got it) / shelf / Remove, all handled here through one delegated click listener. One editor opens for
 // whichever entry or item you pick.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import Editor from './editor/Editor';
@@ -14,7 +14,7 @@ export default function ListTools({ listId, listTitle, visibility = 'public' }: 
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onClick = async (ev: MouseEvent) => {
-      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-edit], button[data-remove], button[data-state], button[data-complete]');
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-edit], button[data-remove], button[data-state], button[data-complete], button[data-shelf]');
       if (!b) return;
       const row = b.closest<HTMLElement>('[data-entry], .entry');
       if (b.dataset.edit) {
@@ -30,11 +30,25 @@ export default function ListTools({ listId, listTitle, visibility = 'public' }: 
         const want = b.dataset.review !== undefined;
         b.disabled = true;
         try {
-          const r = await api<{ moved: boolean; already?: boolean; review?: { id: string; path: string } }>(`/api/entries/${b.dataset.complete}/complete`, { method: 'POST', body: JSON.stringify({ review: want }) });
+          const r = await api<{ moved: boolean; already?: boolean; review?: { id: string; path: string }; sent_to?: { title: string; shelf?: string } }>(`/api/entries/${b.dataset.complete}/complete`, { method: 'POST', body: JSON.stringify({ review: want }) });
           if (r.moved && row) row.hidden = true; else if (row) { row.classList.add('entry--done'); row.dataset.state = 'done'; }
-          toast(r.already ? 'Already finished' : r.moved ? `Finished · “${b.dataset.completeTitle}” is on its done list after the next build` : 'Marked finished');
+          const label = b.textContent?.trim() || 'Finished';
+          toast(r.already ? 'Already finished'
+            : r.sent_to ? `${label} · “${b.dataset.completeTitle}” leaves this list for ${r.sent_to.title}${r.sent_to.shelf ? ` (${r.sent_to.shelf})` : ''} after the next build`
+            : r.moved ? `Finished · “${b.dataset.completeTitle}” is on its done list after the next build`
+            : b.dataset.finishTitle ? `${label} · it moves under ${b.dataset.finishTitle} after the next build` : 'Marked finished');
           if (r.review) { setEdit({ id: r.review.id, title: `Review · ${b.dataset.completeTitle}` }); setTimeout(() => box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
         } catch (e) { b.disabled = false; toast('Could not finish it: ' + (e as Error).message); }
+        return;
+      }
+      if (b.dataset.shelf) {
+        b.disabled = true;
+        try {
+          const r = await getRecord(b.dataset.shelf);
+          const { shelf: _was, ...fm } = r.frontmatter as Record<string, unknown>;
+          await saveRecord(r.id, b.dataset.shelfTo === 'on' ? { ...fm, shelf: true } : fm, r.body, r.sha);
+          toast(`Moved to ${b.dataset.shelfTitle} · the page catches up after the next build`);
+        } catch (e) { b.disabled = false; toast('Could not move it: ' + (e as Error).message); }
         return;
       }
       if (b.dataset.state) {

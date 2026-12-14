@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useConfigFile, slugKey } from './useConfigFile';
 import { KIND_LABELS } from '../api';
 
-interface Lt { key: string; title: string; queue?: boolean; done?: boolean; item_kinds?: string[]; default_for?: string[]; add_label?: string; private_default?: boolean; allow_for?: boolean; form?: string; completion?: { list: string; label?: string }; _new?: boolean }
+interface Lt { key: string; title: string; queue?: boolean; done?: boolean; item_kinds?: string[]; default_for?: string[]; add_label?: string; private_default?: boolean; allow_for?: boolean; form?: string; completion?: { list: string; label?: string }; shelf?: { title: string; rest?: string }; finish?: { label?: string; title?: string; shelve?: boolean }; _new?: boolean }
 const KINDS = Object.keys(KIND_LABELS);
 
 export default function ListTypesForm({ onSaved }: { onSaved?: () => void }) {
@@ -16,7 +16,7 @@ export default function ListTypesForm({ onSaved }: { onSaved?: () => void }) {
   const used = (c: Lt) => usage.list_types[c.key] ?? 0;
   if (!file) return <p class="muted">{err || 'Loading…'}</p>;
   return (
-    <form class="cfg" onSubmit={async (e) => { e.preventDefault(); const clean = rows.map(({ _new, ...c }) => ({ ...c, key: c.key || slugKey(c.title), completion: c.completion?.list ? c.completion : undefined })).filter((c) => c.title.trim()); if (await save({ list_types: clean })) onSaved?.(); }}>
+    <form class="cfg" onSubmit={async (e) => { e.preventDefault(); const clean = rows.map(({ _new, ...c }) => ({ ...c, key: c.key || slugKey(c.title), completion: c.completion?.list ? c.completion : undefined, shelf: c.shelf?.title?.trim() ? c.shelf : undefined, finish: c.finish && (c.finish.label || c.finish.title || c.finish.shelve) ? c.finish : undefined })).filter((c) => c.title.trim()); if (await save({ list_types: clean })) onSaved?.(); }}>
       <p class="muted cfg__intro">A kind of list says what goes on it, how it looks, and what finishing something does.</p>
       <ul class="cfg__rows">
         {rows.map((c, i) => (
@@ -40,6 +40,14 @@ export default function ListTypesForm({ onSaved }: { onSaved?: () => void }) {
                 <label class="field"><span class="field__label">Shape on the wall</span><select value={c.form ?? ''} onChange={(e) => upd(i, { form: (e.target as HTMLSelectElement).value || undefined })}><option value="">Let the wall choose</option><option value="seal">Seal</option><option value="arch">Arch</option><option value="stepped">Stepped frame</option><option value="slip">Slip</option></select></label>
                 <label class="field"><span class="field__label">Finishing moves things to</span><select value={c.completion?.list ?? ''} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; upd(i, { completion: v ? { list: v, label: c.completion?.label } : undefined }); }}><option value="">Nowhere (stays, marked finished)</option>{rows.filter((o) => o.key && o.key !== c.key).map((o) => <option value={o.key}>{o.title || o.key}</option>)}</select></label>
                 <label class="field"><span class="field__label">Finish button says</span><input value={c.completion?.label ?? ''} placeholder="Mark watched" disabled={!c.completion?.list} onInput={(e) => upd(i, { completion: { list: c.completion?.list ?? '', label: (e.target as HTMLInputElement).value || undefined } })} /></label>
+                {c.completion?.list ? (<>
+                  <label class="field"><span class="field__label">Keeps a shelf called</span><input value={c.shelf?.title ?? ''} placeholder="On the shelf" onInput={(e) => { const v = (e.target as HTMLInputElement).value; upd(i, { shelf: v ? { title: v, rest: c.shelf?.rest } : undefined }); }} /></label>
+                  <label class="field"><span class="field__label">The rest is called</span><input value={c.shelf?.rest ?? ''} placeholder="To read" disabled={!c.shelf?.title} onInput={(e) => upd(i, { shelf: { title: c.shelf?.title ?? '', rest: (e.target as HTMLInputElement).value || undefined } })} /></label>
+                </>) : !c.done && (<>
+                  <label class="field"><span class="field__label">Done button says</span><input value={c.finish?.label ?? ''} placeholder="Got it" onInput={(e) => upd(i, { finish: { ...c.finish, label: (e.target as HTMLInputElement).value || undefined } })} /></label>
+                  <label class="field"><span class="field__label">Done things sit under</span><input value={c.finish?.title ?? ''} placeholder="Got" onInput={(e) => upd(i, { finish: { ...c.finish, title: (e.target as HTMLInputElement).value || undefined } })} /></label>
+                  <label class="cfg__tog" title="A book you got leaves the wishlist for Reading, on its shelf"><input type="checkbox" checked={!!c.finish?.shelve} onChange={(e) => upd(i, { finish: { ...c.finish, shelve: (e.target as HTMLInputElement).checked } })} /> Books, films and albums move on to their own list</label>
+                </>)}
                 <label class="cfg__tog"><input type="checkbox" checked={!!c.done} onChange={(e) => upd(i, { done: (e.target as HTMLInputElement).checked })} /> Holds finished things (Watched, Read…)</label>
                 <label class="cfg__tog"><input type="checkbox" checked={!!c.allow_for} onChange={(e) => upd(i, { allow_for: (e.target as HTMLInputElement).checked })} /> Entries can name a recipient (gifts)</label>
               </div>

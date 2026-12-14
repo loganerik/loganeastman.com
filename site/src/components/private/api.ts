@@ -50,7 +50,7 @@ export const listRecords = (params: Record<string, string | number | undefined>)
   return api<{ records: RecordSummary[] }>(`/api/records?${q}`);
 };
 export interface CollectionDef { key: string; title: string; path?: string; form: 'arch' | 'stepped'; feed: boolean; nav: boolean }
-export interface ListTypeDef { key: string; title: string; queue: boolean; item_kinds: string[]; default_for: string[]; add_label?: string; private_default: boolean; allow_for: boolean; form?: string; done?: boolean; completion?: { list: string; label?: string } }
+export interface ListTypeDef { key: string; title: string; queue: boolean; item_kinds: string[]; default_for: string[]; add_label?: string; private_default: boolean; allow_for: boolean; form?: string; done?: boolean; completion?: { list: string; label?: string }; shelf?: { title: string; rest?: string }; finish?: { label?: string; title?: string; shelve?: boolean } }
 export interface SiteConfig { title: string; url: string; timezone: string; mention_policy: string; rating_scale?: number; categories?: string[]; [k: string]: unknown }
 export interface Config { site: SiteConfig; collections: CollectionDef[]; listTypes: ListTypeDef[] }
 let cfgPromise: Promise<Config> | null = null;

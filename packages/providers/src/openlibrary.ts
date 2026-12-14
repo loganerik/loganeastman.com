@@ -37,7 +37,7 @@ export class OpenLibrary {
       const key = a?.author?.key as string | undefined;
       if (!key) continue;
       const ad = await getJson<{ name?: string }>(`${this.base}${key}.json`, {}, this.fetchImpl).catch(() => null);
-      if (ad?.name) authors.push(ad.name);
+      if (ad?.name && !authors.includes(ad.name)) authors.push(ad.name); // Open Library lists some authors twice on a work
     }
     const published = typeof d.publish_date === 'string' ? d.publish_date : undefined;
     return { olid: workKey?.replace('/works/', '') ?? String(d.key).replace('/books/', ''), title: String(d.title ?? work?.title ?? ''), authors, year: published ? Number(/\d{4}/.exec(published)?.[0]) || undefined : undefined, published: parseDate(published), publisher: Array.isArray(d.publishers) ? d.publishers[0] : undefined, isbn13: isbn.length === 13 ? isbn : (d.isbn_13?.[0] as string | undefined), cover_id: d.covers?.[0], description: desc(work?.description ?? d.description)?.split('\n')[0]?.trim() };
@@ -51,7 +51,7 @@ export class OpenLibrary {
       const key = (a?.author?.key ?? a?.key) as string | undefined;
       if (!key) continue;
       const ad = await getJson<{ name?: string }>(`${this.base}${key}.json`, {}, this.fetchImpl).catch(() => null);
-      if (ad?.name) authors.push(ad.name);
+      if (ad?.name && !authors.includes(ad.name)) authors.push(ad.name); // Open Library lists some authors twice on a work
     }
     return { olid, title: String(d.title ?? ''), authors, year: d.first_publish_date ? Number(/\d{4}/.exec(String(d.first_publish_date))?.[0]) || undefined : undefined, cover_id: d.covers?.[0], description: desc(d.description)?.split('\n')[0]?.trim() };
   }
