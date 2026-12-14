@@ -79,10 +79,18 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
   // photos
   for (const it of idx.ofType<Item>('item').filter((i) => i.data.kind === 'photo' && i.data.approved && (i.data.artwork?.clip || i.data.artwork?.thumb)))
     push({ id: it.data.id, kind: 'photo', href: urlFor(it, idx), title: it.data.title, caption: fmtDate(it.data.taken ?? it.data.created), record: it, added: stampOf(it.data.created), score: 1.0 * recency(it.data.taken ?? it.data.created) });
-  // writing (not root pages)
-  for (const w of idx.ofType<Writing>('writing').filter((w) => !identity.writing.rootCollections.includes(w.data.collection))) {
+  // writing (not root pages). Recent pieces all go up; older ones (an archive brought over from an earlier site, say)
+  // only lend a couple per day, like a list does, and are stamped by their own date so one is never "the newest thing"
+  const pieces = idx.ofType<Writing>('writing').filter((w) => !identity.writing.rootCollections.includes(w.data.collection));
+  const { afterDays, show } = identity.wall.oldPieces;
+  const isOld = (w: Rec<Writing>) => Date.now() - stampOf(w.data.date) > afterDays * DAY;
+  const oldRnd = splitmix32(hash32('old-pieces', Math.floor(Date.now() / DAY)));
+  const oldShown = new Set(pieces.filter(isOld).map((w) => ({ w, k: oldRnd() })).sort((a, b) => a.k - b.k).slice(0, show).map((x) => x.w));
+  for (const w of pieces) {
+    const old = isOld(w);
+    if (old && !oldShown.has(w)) continue;
     const coll = idx.config.collections.find((c) => c.key === w.data.collection);
-    push({ id: w.data.id, kind: 'piece', href: urlFor(w, idx), title: w.data.title, caption: `${coll?.title ?? w.data.collection} · ${fmtDate(w.data.date)}`, record: w, added: stampOf(w.data.created, w.data.date), shape: coll?.form === 'stepped' ? 'stepped' : 'arch', score: 1.1 * recency(w.data.date) });
+    push({ id: w.data.id, kind: 'piece', href: urlFor(w, idx), title: w.data.title, caption: `${coll?.title ?? w.data.collection} · ${fmtDate(w.data.date)}`, record: w, added: old ? stampOf(w.data.date) : stampOf(w.data.created, w.data.date), shape: coll?.form === 'stepped' ? 'stepped' : 'arch', score: 1.1 * recency(w.data.date) });
   }
   // thoughts
   for (const p of idx.ofType<Feed>('feed').sort((a, b) => String(b.data.date).localeCompare(String(a.data.date))).slice(0, 20)) {
