@@ -45,7 +45,7 @@ export default function CoverPanel({ recordId, type, kind, body, cover, artwork,
     if (!media) { onStatus('Pick or upload a cover first'); return; }
     onChange({ cover, artwork: { ...(artwork ?? {}), treatment: 'cutout' } });
     await api(`/api/media/${media}/variants/clip/regenerate`, { method: 'POST', body: JSON.stringify({ provider: 'local' }) }).catch(() => api(`/api/media/${media}/variants/clip/regenerate`, { method: 'POST', body: JSON.stringify({}) }));
-    onStatus('Cutout requested · it appears after the next sync and build');
+    onStatus('Cutout requested · the Mac at home cuts it out within 10 minutes, then the site rebuilds');
   };
 
   const treatments = type === 'item' && (kind === 'film' || kind === 'tv') ? ['poster', 'lettering', 'typeset'] : type === 'item' && (kind === 'book' || kind === 'album') ? ['cover', 'typeset'] : ['paper', 'cutout', 'cover', 'typeset'];
@@ -88,6 +88,7 @@ export default function CoverPanel({ recordId, type, kind, body, cover, artwork,
         </ul>
       )}
       {artwork?.clip && <p class="mono muted">Cutout ready: <img class="cover__clip" src={String(artwork.clip)} alt="" width={80} /></p>}
+      {isCut && !artwork?.clip && artwork?.media && <p class="mono muted">Cutout on its way: the Mac at home checks every 10 minutes, cuts the subject out, and the site rebuilds itself. Until then the whole picture shows. Nothing more to press.</p>}
       <p class="mono muted cover__hint">Body images come from Add photos or pasting into the text. A cover can be one of them or its own picture; only the cover goes to the wall and lists.</p>
     </div>
   );

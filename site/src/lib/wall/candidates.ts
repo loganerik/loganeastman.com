@@ -97,7 +97,8 @@ export function wallCandidates(idx: VaultIndex): WallTile[] {
     // a post with a title and no body (older captures) shows its title; one with neither has nothing to show
     // embeds (photos, transclusions) are pictures, not words: they never show as text on a tile
     const text = (p.body.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/[#>*_`\[\]!]/g, '').replace(/\s+/g, ' ').trim() || String(p.data.title ?? '').trim());
-    // a note's photos (embedded in its text, or its cover) make it a picture tile; the words go on a slip across it
+    // a note's photos (embedded in its text, or its cover) make it a picture tile; the words go on a slip above the
+    // picture, whether that is the whole photo or the cover's cutout
     const cutCover = p.data.artwork?.treatment === 'cutout' && !!p.data.artwork?.clip;
     const photos = cutCover ? [] : photosOf(p, idx).photos;
     const hasArt = cutCover || photos.length > 0;
