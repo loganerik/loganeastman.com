@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import identity from '@theme/identity';
+import { hold, noteRefused, refusedOf } from './pending';
 
 const require = createRequire(import.meta.url);
 const font = (pkg: string, file: string) => readFile(require.resolve(`${pkg}/files/${file}`));
@@ -24,10 +25,13 @@ const C = { paper: '#f4ecdf', deep: '#ebe1cf', ink: '#1a1a18', soft: '#4a4843', 
 
 /** An image as a PNG data URI satori can draw, or null when it cannot be had (not yet published, offline). */
 const imgCache = new Map<string, Promise<{ uri: string; w: number; h: number } | null>>();
-export async function firstPicture(src: string | string[] | undefined, max = 900): Promise<{ uri: string; w: number; h: number } | null> {
-  for (const one of Array.isArray(src) ? src : [src]) { const p = await picture(one, max); if (p) return p; }
+export async function firstPicture(src: string | string[] | undefined, max = 900): Promise<{ uri: string; w: number; h: number; first: boolean } | null> {
+  const all = Array.isArray(src) ? src : [src];
+  for (const [i, one] of all.entries()) { const p = await picture(one, max); if (p) return { ...p, first: i === 0 }; }
   return null;
 }
+/** A cutout stands free; the whole picture gets a hairline frame, also when it stands in for a cutout not yet served. */
+const edge = (s: ShareInput, pic: { first: boolean }) => (s.cutout && pic.first ? {} : { border: `2px solid ${C.rule}` });
 export function picture(src: string | undefined, max = 900): Promise<{ uri: string; w: number; h: number } | null> {
   if (!src) return Promise.resolve(null);
   if (!imgCache.has(src)) imgCache.set(src, (async () => {
@@ -37,6 +41,7 @@ export function picture(src: string | undefined, max = 900): Promise<{ uri: stri
       else {
         const url = src.startsWith('/') ? new URL(src, identity.site.url).toString() : src;
         const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+        if (!res.ok) noteRefused(src, res.status);
         if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null;
         buf = Buffer.from(await res.arrayBuffer());
       }
@@ -62,7 +67,7 @@ export interface ShareInput {
   sub?: string; // a piece's summary, or an attached link's title
   subKicker?: string; // the attached link's site
   picture?: string | string[]; // /m/… or https://…; a list tries each in turn
-  cutout?: boolean; // the picture is a cutout (drawn without a frame)
+  cutout?: boolean; // the first picture is a cutout (drawn without a frame)
   warning?: string; // "Contains spoilers": a red stamp above the title
 }
 
@@ -110,7 +115,7 @@ export async function linkCard(s: ShareInput): Promise<Buffer> {
   const pic = await firstPicture(s.picture);
   const body = h('div', { flex: 1, gap: 40, alignItems: 'center' },
     h('div', { flex: 1, flexDirection: 'column', justifyContent: 'center' }, words(s, sizeFor(s.text, s.kind === 'piece' ? 76 : 50))),
-    pic && h('div', { width: 400, height: 400, alignItems: 'center', justifyContent: 'center' }, img(pic, 400, 400, s.cutout ? {} : { border: `2px solid ${C.rule}` })));
+    pic && h('div', { width: 400, height: 400, alignItems: 'center', justifyContent: 'center' }, img(pic, 400, 400, edge(s, pic))));
   return png(frame(1200, 630, 34, body, await footer(0.8)), 1200, 630);
 }
 
@@ -118,7 +123,17 @@ export async function linkCard(s: ShareInput): Promise<Buffer> {
 export async function instagramCard(s: ShareInput): Promise<Buffer> {
   const pic = await firstPicture(s.picture, 1000);
   const body = h('div', { flex: 1, flexDirection: 'column', gap: 40, justifyContent: 'center', alignItems: 'stretch' },
-    pic && h('div', { justifyContent: 'center' }, img(pic, 820, s.text.length > 120 ? 460 : 620, s.cutout ? {} : { border: `2px solid ${C.rule}` })),
+    pic && h('div', { justifyContent: 'center' }, img(pic, 820, s.text.length > 120 ? 460 : 620, edge(s, pic))),
     words(s, sizeFor(s.text, s.kind === 'piece' ? 96 : pic ? 52 : 68)));
   return png(frame(1080, 1350, 44, body, await footer(1)), 1080, 1350);
+}
+
+/**
+ * What a share-image page answers: the link preview or the Instagram post for `s`, at `card` (/og/…png). An image
+ * that went without a picture the live site does not serve yet is written down for the deploy's second pass.
+ */
+export async function shareImage(s: ShareInput, instagram: boolean, card: string): Promise<Response> {
+  const buf = await (instagram ? instagramCard(s) : linkCard(s));
+  await hold(card, refusedOf(s.picture));
+  return new Response(new Uint8Array(buf), { headers: { 'content-type': 'image/png' } });
 }

@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { index, type Rec } from '../../../lib/content';
 import { slugOf } from '../../../lib/urls';
-import { linkCard, instagramCard } from '../../../lib/share/card';
+import { shareImage } from '../../../lib/share/card';
 import { shareForReview } from '../../../lib/share/data';
 import type { Review } from '@lem/vault-core';
 
@@ -12,9 +12,8 @@ export async function getStaticPaths() {
     { params: { file: `${slugOf(rv)}-instagram.png` }, props: { path: rv.path, ig: true } },
   ]);
 }
-export const GET: APIRoute = async ({ props }) => {
+export const GET: APIRoute = async ({ props, params }) => {
   const idx = await index();
   const s = shareForReview(idx.byPath.get(props.path as string) as Rec<Review>, idx, { instagram: !!props.ig });
-  const buf = await (props.ig ? instagramCard(s) : linkCard(s));
-  return new Response(new Uint8Array(buf), { headers: { 'content-type': 'image/png' } });
+  return shareImage(s, !!props.ig, `/og/reviews/${params.file}`);
 };
